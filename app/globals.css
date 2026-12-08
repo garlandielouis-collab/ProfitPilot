@@ -1,0 +1,537 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ProfitPilot — Socle d'interface
+   Audit « Du débutant au senior » : §4.1 couleurs · §4.3 typographie ·
+   §4.4 grille de 8 · §3.7 retour interactif · §7 chorégraphie.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: light;
+
+  /* ── 30 % structure · 10 % accent ── */
+  --color-primary:  #001F3F;
+  --color-accent:   #50C878;
+
+  /* ── Couleurs système — réservées à l'erreur et au succès (§4.2) ── */
+  --color-success:  #0B7F54;   /* 5,0:1 sur blanc — AA (§31) */
+  /* Rouge BRIQUE, pas rouge vif (masterclass §16). Ces variables avaient été
+     oubliées quand la palette est passée à la brique : le code portait donc
+     DEUX rouges — #B23A2F dans les classes Tailwind, #DC2626 ici. « Une
+     couleur, une fonction » (§17) ne survit pas à deux valeurs pour la même
+     fonction : l'oeil voit deux alertes différentes là où il n'y en a qu'une. */
+  --color-danger:   #B23A2F;
+  --color-warning:  #B45309;
+
+  /* ── 60 % neutres, TEINTÉS MARINE (masterclass §15) ──
+     Même oubli, même correction : les classes slate-* avaient été redirigées
+     vers la teinte 210° du #001F3F, mais ces sept variables — 534 usages dans
+     l'application — étaient restées sur les gris neutres de Tailwind. Un gris
+     neutre posé à côté du marine tire vers le violet ; c'est précisément ce que
+     le §15 interdit. Les valeurs sont celles de theme.config.ts, à l'unité. */
+  --color-bg:       #FBFCFA;
+  --color-surface:  #F6F8FA;
+  --color-surface2: #EDF1F5;
+  --color-border:   #D9E0E8;
+  --color-text:     #2A3846;   /* 12,4:1 sur blanc */
+  --color-text2:    #47596B;   /*  7,0:1 */
+  --color-muted:    #607383;   /*  4,8:1 — AA, jamais un cran plus clair */
+
+  /* ── Ombres flottantes, teintées marine ── */
+  --shadow-card: 0 12px 32px -16px rgba(0,31,63,0.18);
+  --shadow-pop:  0 16px 40px -16px rgba(0,31,63,0.22);
+  /* Alias hérités — les écrans écrits avant l'audit tombent sur les deux tokens */
+  --shadow-card-hover: var(--shadow-pop);
+
+  /* ── Rythme (§7) ── */
+  --ease-pp:      cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-press:    90ms;    /* retour au doigt : sous 100 ms, toujours */
+  --dur-move:     220ms;   /* transition d'écran */
+  --dur-moment:   680ms;   /* un moment chorégraphié */
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Les mêmes sept neutres, version sombre — alignés sur les tokens dark-* de
+     theme.config.ts. Ils étaient, eux aussi, restés sur les gris de Tailwind. */
+  --color-bg:       #0E1822;
+  --color-surface:  #1B2836;
+  --color-surface2: #2A3846;
+  --color-border:   #3C4B5A;
+  --color-text:     #EDF1F5;
+  --color-text2:    #B4C1CE;
+  --color-muted:    #93A4B4;
+
+  /* Sur fond sombre, seule l'opacité monte. */
+  --shadow-card: 0 12px 32px -16px rgba(0,0,0,0.50);
+  --shadow-pop:  0 16px 40px -16px rgba(0,0,0,0.60);
+  --shadow-card-hover: var(--shadow-pop);
+}
+
+.dark body {
+  background:
+    radial-gradient(ellipse at top left, rgba(42, 70, 53, 0.18), transparent 48%),
+    linear-gradient(135deg, #0E1822 0%, #111D26 56%, #1B2022 100%);
+}
+
+html {
+  scroll-behavior: smooth;
+  /* Le texte GROSSIT sur mobile, il ne rétrécit pas (§5.2). */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at top left, rgba(214, 235, 220, 0.28), transparent 48%),
+    linear-gradient(135deg, #FBFCFA 0%, #F8FAF7 56%, #FBF8F1 100%);
+  color: var(--color-text);
+  font-family: var(--font-inter), Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* { box-sizing: border-box; }
+button { font: inherit; }
+
+/* Le doigt n'a pas de survol : pas de flash bleu au toucher. */
+a, button, [role='button'] { -webkit-tap-highlight-color: transparent; }
+
+::selection { background: rgba(80, 200, 120, 0.22); color: #001F3F; }
+
+:focus-visible { outline: 2px solid #50C878; outline-offset: 2px; }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   MONTANTS — chasse fixe
+   « 4 250 HTG » et « 12 850 HTG » occupent des largeurs prévisibles : les
+   colonnes s'alignent, et la carte ne saute plus quand le chiffre grandit.
+   ─────────────────────────────────────────────────────────────────────────── */
+.amount,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+  letter-spacing: -0.01em;
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   CIBLES TACTILES — 44 px minimum (§5.9)
+   Une icône peut être dessinée en 24 px ; sa zone tactile fait 44 px.
+   ─────────────────────────────────────────────────────────────────────────── */
+.touch-target {
+  position: relative;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   RETOUR INTERACTIF (§3.7)
+   Toute action reçoit une réponse visible en moins de 100 ms, même si le
+   résultat réel prend dix secondes. Sur un réseau irrégulier, ce n'est pas du
+   polish : c'est de l'intégrité comptable — un marchand sans retour appuie
+   deux fois et crée une vente en double.
+   ─────────────────────────────────────────────────────────────────────────── */
+.pressable {
+  transition: transform var(--dur-press) var(--ease-pp),
+              filter    var(--dur-press) var(--ease-pp);
+  touch-action: manipulation;
+}
+.pressable:active:not(:disabled) { transform: scale(0.97); filter: brightness(0.94); }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   LES SIX MOMENTS (§7)
+   Chaque animation rend l'état du système plus clair — où est parti mon
+   montant, qu'est-ce qui a changé — ou récompense un accomplissement réel.
+   Jamais décorer. Si l'on coupe l'animation et que rien ne devient moins
+   clair, c'est qu'elle n'informait pas.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/* 1. La vente enregistrée — le montant « vole » vers le total du jour */
+@keyframes pp-fly-to-total {
+  0%   { opacity: 1; transform: translate(0, 0) scale(1); }
+  70%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--fly-x, 0), var(--fly-y, -120px)) scale(0.72); }
+}
+.pp-fly { animation: pp-fly-to-total var(--dur-moment) var(--ease-pp) forwards; }
+
+/* Coche de confirmation — le trait se dessine */
+@keyframes pp-check-draw {
+  from { stroke-dashoffset: 30; }
+  to   { stroke-dashoffset: 0; }
+}
+.pp-check path { stroke-dasharray: 30; animation: pp-check-draw 340ms var(--ease-pp) forwards; }
+
+/* 2. La créance soldée — la ligne se barre puis glisse hors de la liste */
+@keyframes pp-settle-out {
+  0%   { opacity: 1; transform: translateX(0);    max-height: 240px; }
+  45%  { opacity: 1; transform: translateX(8px);  max-height: 240px; }
+  100% { opacity: 0; transform: translateX(110%); max-height: 0; padding-top: 0; padding-bottom: 0; }
+}
+.pp-settled { overflow: hidden; animation: pp-settle-out var(--dur-moment) var(--ease-pp) forwards; }
+
+/* 3. Le score de santé — la jauge se remplit une fois depuis zéro */
+@keyframes pp-gauge-fill { from { stroke-dashoffset: var(--gauge-len, 600); } }
+.pp-gauge { animation: pp-gauge-fill 800ms var(--ease-pp) both; }
+
+/* 4. L'alerte de taux — glisse depuis le haut, pulse UNE seule fois */
+@keyframes pp-drop-in {
+  from { opacity: 0; transform: translateY(-16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.pp-drop { animation: pp-drop-in var(--dur-move) var(--ease-pp) both; }
+
+/* Le point « en direct » — le même motif relie l'en-tête et la barre du jour
+   du graphique : l'utilisateur relie instantanément les deux zones (§2.4). */
+@keyframes pp-live {
+  0%, 100% { opacity: 1;    transform: scale(1); }
+  50%      { opacity: 0.45; transform: scale(0.86); }
+}
+.pp-live { animation: pp-live 2.4s ease-in-out infinite; }
+
+/* 5. L'objectif atteint — le seul plein écran, une fois par mois au maximum */
+@keyframes pp-celebrate {
+  0%   { opacity: 0; transform: scale(0.9); }
+  55%  { opacity: 1; transform: scale(1.02); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.pp-celebrate { animation: pp-celebrate var(--dur-moment) var(--ease-pp) both; }
+
+
+/* ── 6. Le passage d'un ecran a l'autre ─────────────────────────────────────
+   « La colle invisible entre tous les moments. » Trois gestes, un seul but :
+   que le marchand sache toujours d'ou il vient et ou il va.
+
+   Rien ici n'anime autre chose que `transform` et `opacity` : ce sont les deux
+   seules proprietes que le telephone d'entree de gamme du marchand compose
+   sans repeindre. Une animation qui saccade est pire que pas d'animation. */
+
+/* Un panneau qui apparait sur place — menus, encarts. */
+@keyframes pp-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.pp-enter { animation: pp-enter var(--dur-move) var(--ease-pp) both; }
+
+/* L'entree d'un ecran : il vient de la droite, de peu, et vite. */
+@keyframes pp-screen-in {
+  from { opacity: 0; transform: translateX(14px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.pp-screen-in { animation: pp-screen-in var(--dur-move) var(--ease-pp) both; }
+
+/* Le balayage retour. L'ecran suit le doigt ; la couche du dessous le suit a
+   35 % de sa course. C'est ce decalage — et lui seul — qui cree la profondeur :
+   sans lui, l'ecran a l'air de glisser sur du vide. */
+.pp-screen  { position: relative; z-index: 1; background: var(--color-bg); }
+.pp-back    { position: fixed; inset: 0; z-index: 0; background: var(--color-surface); pointer-events: none;
+              /* Deja en retrait des le premier rendu : aucun eclair au chargement. */
+              transform: translateX(-35%); }
+.pp-drag    { will-change: transform; }
+.pp-settle  { transition: transform var(--dur-move) var(--ease-pp); }
+
+/* Une feuille ouverte fait reculer l'ecran. Le contexte reste lisible derriere
+   — c'est tout l'interet d'une feuille (§5.7) — mais il passe visiblement au
+   second plan, et on comprend sans y penser que la feuille se fermera. */
+#pp-app {
+  transform-origin: 50% 0;
+  transition: transform var(--dur-move) var(--ease-pp),
+              border-radius var(--dur-move) var(--ease-pp);
+}
+body[data-sheet='open'] #pp-app {
+  transform: scale(0.94) translateY(10px);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+/* Squelette de chargement — au-dela d'une seconde d'attente */
+@keyframes pp-skeleton { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
+.pp-skeleton {
+  background: var(--color-surface2);
+  animation: pp-skeleton 1.4s ease-in-out infinite;
+}
+
+/* Le reglage « reduire les animations » du telephone fait autorite.
+   Sur l'Android d'entree de gamme du marchand, une animation qui saccade
+   est pire que pas d'animation. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Barre de defilement discrete pour les rangees horizontales (5.3) */
+.scrollbar-none { scrollbar-width: none; -ms-overflow-style: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* Animations des pages publiques (landing) */
+@keyframes pp-float {
+  0%, 100% { transform: perspective(1200px) rotateX(2deg) rotateY(-4deg) translateY(0px); }
+  50%      { transform: perspective(1200px) rotateX(-2deg) rotateY(4deg) translateY(-14px); }
+}
+@keyframes pp-pulse-ring {
+  0%   { box-shadow: 0 0 0 0 rgba(80,200,120,0.45); }
+  70%  { box-shadow: 0 0 0 14px rgba(80,200,120,0); }
+  100% { box-shadow: 0 0 0 0 rgba(80,200,120,0); }
+}
+@keyframes pp-dot-bounce {
+  0%, 80%, 100% { transform: translateY(0); }
+  40%           { transform: translateY(-6px); }
+}
+@keyframes pp-fade-in-up {
+  from { opacity: 0; transform: translateY(28px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pp-slide-in-right {
+  from { opacity: 0; transform: translateX(40px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+.pp-float   { animation: pp-float 7s ease-in-out infinite; }
+.pp-pulse   { animation: pp-pulse-ring 2.4s ease-out infinite; }
+.pp-fade-up { animation: pp-fade-in-up 0.6s var(--ease-pp) both; }
+.pp-slide-r { animation: pp-slide-in-right 0.8s var(--ease-pp) both; }
+
+.pp-dot:nth-child(1) { animation: pp-dot-bounce 0.9s 0.0s infinite; }
+.pp-dot:nth-child(2) { animation: pp-dot-bounce 0.9s 0.15s infinite; }
+.pp-dot:nth-child(3) { animation: pp-dot-bounce 0.9s 0.30s infinite; }
+
+/* ═════════════════════════════════════════════════════════════════════════
+   FINANCIAL REPORTS — A4 Print System
+   ProfitPilot premium PDF export
+
+   TECHNIQUE: React createPortal renders #pp-print-root
+   as a DIRECT child of <body>.  In print we simply hide
+   every other direct body child — no visibility tricks,
+   no z-index fights, no position:fixed pagination bugs.
+───────────────────────────────────────────────────── */
+
+/* ── Screen: hide the print root completely ── */
+#pp-print-root {
+  display: none !important;
+}
+
+/* ── Screen: A4 paper card shadow for the preview ── */
+@media screen {
+  .report-page {
+    box-shadow:
+      0 0 0 1px rgba(15, 23, 42, 0.06),
+      0 4px 6px -1px rgba(15, 23, 42, 0.07),
+      0 24px 48px -12px rgba(15, 23, 42, 0.14);
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm 12mm 14mm 12mm;   /* content width = 186mm */
+  }
+
+  html, body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* ── Hide the entire app UI — only the print root prints ── */
+  body > *:not(#pp-print-root) {
+    display: none !important;
+  }
+
+  /* ── Show the print root as normal block flow ── */
+  #pp-print-root {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+
+  /* ── Each report starts on a new page, natural height ── */
+  .report-page {
+    /* Start each report on a fresh page */
+    break-before: page !important;
+    page-break-before: always !important;
+    /* Natural height — no min-height that creates blank space */
+    min-height: 0 !important;
+    height: auto !important;
+    /* Full printable width */
+    width: 186mm !important;
+    max-width: 186mm !important;
+    /* Override inline padding — @page margins give us the margins */
+    padding: 10mm 12mm !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+    background: #ffffff !important;
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+    /* Keep flex layout for header/content/footer alignment */
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  /* No trailing blank page after last report */
+  .report-page:last-child {
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  /* Individual accounting rows — keep each row intact, don't split a row */
+  .report-page tr,
+  .report-page .accounting-row {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Section headers — stay with their first row (widow control) */
+  .report-page header {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Force exact colour printing */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Font consistency */
+  .report-page * {
+    font-family: "Inter", Arial, sans-serif !important;
+  }
+
+  /* ── Les couleurs de l'impression, ramenees dans la palette ──
+     Ce bloc etait le dernier refuge des valeurs litterales de Tailwind :
+     #12B981, #EF4444, #94A3B8. Les selecteurs gardent leur nom — ce sont les
+     classes ecrites dans les composants de rapport — mais la couleur RENDUE
+     devient celle de la palette (§14, §16, §17).
+
+     Deux raisons, et la seconde compte plus que la premiere. La palette
+     d'abord : un meme bilan ne peut pas etre vert #0B7F54 a l'ecran et vert
+     #12B981 sur le papier. Le contraste ensuite (§31) : #94A3B8 sur blanc
+     donne 2,7:1. A l'ecran c'est deja une faute ; sur une feuille sortie d'une
+     imprimante presque vide, c'est illisible. Et cette feuille-la est celle que
+     le marchand pose sur le bureau de son banquier. */
+  .bg-\[\#ECFDF5\] { background-color: #E7F6F0 !important; }   /* success-sub */
+  .bg-\[\#0F172A\] { background-color: #001F3F !important; }   /* primary */
+  .bg-\[\#F8FAFC\] { background-color: #F6F8FA !important; }   /* surface */
+  .bg-\[\#FEF2F2\] { background-color: #FBEEEC !important; }   /* danger-sub */
+  .bg-\[\#EFF6FF\] { background-color: #EAF0FD !important; }   /* info-sub */
+
+  /* Text colour classes */
+  .text-\[\#12B981\] { color: #0B7F54 !important; }   /* success  5,0:1 */
+  .text-\[\#0F172A\] { color: #2A3846 !important; }   /* text    12,0:1 */
+  .text-\[\#065F46\] { color: #08573D !important; }   /* success 800 */
+  .text-\[\#EF4444\] { color: #B23A2F !important; }   /* danger   5,9:1 */
+  .text-\[\#6EE7B7\] { color: #6FCCAC !important; }   /* success 300, sur fond sombre */
+  .text-\[\#94A3B8\] { color: #607383 !important; }   /* muted    4,9:1 — etait 2,7:1 */
+  .text-\[\#64748B\] { color: #607383 !important; }   /* muted */
+  .text-\[\#B91C1C\] { color: #9C3229 !important; }   /* danger 600 */
+  .text-white        { color: #ffffff !important; }
+
+  /* Borders */
+  .border-t       { border-top-width: 1px !important; }
+  .border-double  { border-style: double !important; }
+
+  /* Hide non-report UI */
+  .no-print { display: none !important; }
+}
+
+/* ═════════════════════════════════════════════════════════════════════════
+   BARRE DE NAVIGATION MOBILE — degagement du contenu
+   La barre fait 72 px (cinq cibles de 44 px + respiration). Le contenu de
+   chaque ecran doit la depasser, sinon la derniere ligne d'une liste est
+   inatteignable au pouce.
+   ═════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 1023px) {
+  main:not(:has(> .fullscreen-layout)) {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px) + 24px);
+  }
+  .pb-mobile-nav {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px) + 12px) !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .pb-mobile-nav { padding-bottom: 12px; }
+}
+
+/* ═════════════════════════════════════════════════════════════════════════
+   PILOT AI — la bulle, sa capsule, son panneau
+
+   La geometrie vit ici et non dans le composant, pour la meme raison que le
+   degagement ci-dessus : ces distances dependent de la barre mobile et de
+   l'encoche, deux valeurs qui n'appartiennent pas a un composant d'IA. Le jour
+   ou la barre change de hauteur, un seul bloc change.
+
+   MESURE, pas token : la barre fait 81 px de haut sur un telephone de 390 px,
+   la ou son token en annonce 72 (son contenu la pousse). Degager 16 au-dessus
+   du token n'en laissait que 7 au-dessus de la barre reelle, assez pour que la
+   bulle semble collee dessus. Le degagement est donc de 24 : il reste 15, soit
+   le cran de 16 a un pixel pres.
+
+   Le panneau, lui, porte sa geometrie de grand ecran dans ses classes :
+   `inset-auto` est une propriete raccourcie et ecrase n'importe quelle regle
+   posee ici, quel que soit l'ordre du fichier.
+   ═════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 1023px) {
+  /* La bulle fait 56 sur telephone. */
+  .pp-pilot-launcher { right: 16px; bottom: calc(72px + env(safe-area-inset-bottom, 0px) + 24px); }
+  .pp-pilot-capsule  { right: 16px; bottom: calc(72px + env(safe-area-inset-bottom, 0px) + 24px + 56px + 8px); }
+  /* Le commutateur d'apercu d'offre quitte ce coin : empile au-dessus de la
+     bulle, il se posait exactement sur la capsule. Il passe a gauche, ou rien
+     ne flotte. Il ne s'affiche qu'en apercu d'offre. */
+  .pp-plan-preview   { left: 16px; right: auto; bottom: calc(72px + env(safe-area-inset-bottom, 0px) + 24px); }
+}
+
+@media (min-width: 1024px) {
+  /* Et 64 sur grand ecran, ou le pointeur vise mieux que le pouce. */
+  .pp-pilot-launcher { right: 24px; bottom: 24px; }
+  .pp-pilot-capsule  { right: 24px; bottom: calc(24px + 64px + 8px); }
+  .pp-plan-preview   { left: 24px; right: auto; bottom: 24px; }
+}
+
+/* La reponse de Pilot AI arrive en Markdown. Sans ces quatre regles, les
+   paragraphes se collent et les listes prennent le retrait par defaut du
+   navigateur — 40 px, hors grille. Rien de plus n'est style : les titres et le
+   gras du Markdown heritent deja de la typographie du produit. */
+.pp-markdown > * + * { margin-top: 8px; }
+.pp-markdown ul,
+.pp-markdown ol      { padding-left: 16px; list-style: disc; }
+.pp-markdown ol      { list-style: decimal; }
+.pp-markdown li + li { margin-top: 4px; }
+
+/* Bande de preuves de la vitrine (components/store/blocks/ProofStrip.tsx).
+   La piste contient la liste DEUX fois : glisser de -50 % ramene exactement
+   au point de depart, et la boucle ne se voit pas. Le survol et le focus la
+   mettent en pause, pour qu'on puisse lire ce qui passe. Avec « reduire les
+   animations », elle ne defile plus toute seule : elle se pousse au doigt, et
+   tout ce qui n est la que pour la boucle (.st-marquee-copy) est masque. */
+@keyframes st-marquee { to { transform: translateX(-50%); } }
+.st-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: st-marquee var(--st-marquee-duration, 40s) linear infinite;
+}
+.st-marquee:hover .st-marquee-track,
+.st-marquee:focus-within .st-marquee-track { animation-play-state: paused; }
+.st-marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
+          mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-marquee { overflow-x: auto; scrollbar-width: none; -webkit-mask-image: none; mask-image: none; }
+  .st-marquee::-webkit-scrollbar { display: none; }
+  .st-marquee-track { animation: none !important; }
+  .st-marquee-copy { display: none; }
+}

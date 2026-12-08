@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Next.js build output — never commit
+.next/
+out/
+
+# Environment — NEVER commit secrets
+.env
+.env.local
+.env.*.local
+# Staging credentials are local-only; staging test scripts load this file explicitly.
+.env.staging.local
+
+# TypeScript cache
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+
+# Misc temp files
+tmp_patch.txt
+*.tmp
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+.env*
+
+# Build / debug output accidentellement redirigé vers un fichier
+next-build-output*.txt
+tmp/
+APPLY_PENDING_MIGRATIONS.sql
+tall
+witch main
+
+# Sorties des scripts de vérification (scripts/verification/) : le schéma de la
+# base régénéré à la demande, et les captures d'écran
+pp_schema.json
+scripts/verification/shots/
