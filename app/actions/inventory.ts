@@ -22,6 +22,8 @@ export type StockAdjustmentPayload = {
   product_id: string;
   new_quantity: number;
   reason: string;
+  /** Entrepôt cible (optionnel : utilise l'entrepôt par défaut si omis) */
+  warehouse_id?: string;
 };
 
 export type InventoryMovement = {
@@ -90,27 +92,66 @@ export async function adjustStock(payload: StockAdjustmentPayload): Promise<Acti
 
   const { supabase, businessId, userId } = await getBusinessContext();
 
-  // Get current quantity
+  // Get current product info
   const { data: product, error: pErr } = await supabase
     .from('products')
-    .select('stock_quantity, name')
+    .select('stock_quantity, name, business_id')
     .eq('id', payload.product_id)
     .single();
 
   if (pErr || !product) throw new UserFacingError('Pwodui pa jwenn.');
 
+  // Verify business ownership (multi-tenant isolation)
+  if (product.business_id !== businessId) {
+    throw new UserFacingError('Pwodui pa nan enterpriz ou.');
+  }
+
   const qtyBefore = Number(product.stock_quantity);
   const qtyAfter  = payload.new_quantity;
+  const diff      = qtyAfter - qtyBefore;
 
-  // Update product stock
-  const { error: updErr } = await supabase
-    .from('products')
-    .update({ stock_quantity: qtyAfter })
-    .eq('id', payload.product_id);
+  // Resolve target warehouse: explicit > default > first available
+  let warehouseId = payload.warehouse_id;
+  if (!warehouseId) {
+    const { data: wh } = await supabase
+      .from('warehouses')
+      .select('id')
+      .eq('business_id', businessId)
+      .order('is_default', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    warehouseId = wh?.id ?? null;
+  }
 
-  if (updErr) throw new Error(updErr.message);
+  // Idempotency key: deterministic from operation parameters
+  // Same parameters = same key = no duplicate application
+  const clientRef = `adj-${payload.product_id}-${payload.new_quantity}-${payload.reason.trim().replace(/\s+/g, '-')}`;
 
-  // Record stock_adjustment
+  // Call the atomic stock operation kernel via RPC
+  const { data: stockResult, error: stockErr } = await supabase
+    .rpc('fn_stock_operation', {
+      p_operation_key: clientRef,
+      p_operation_type: diff >= 0 ? 'adjustment_in' : 'adjustment_out',
+      p_business_id: businessId,
+      p_warehouse_id: warehouseId,
+      p_product_id: payload.product_id,
+      p_variant_id: null,
+      p_quantity: diff,
+      p_unit_cost: 0,
+      p_currency: 'HTG',
+      p_reference_type: 'adjustment',
+      p_reference_id: null,
+      p_notes: payload.reason.trim(),
+      p_created_by: userId,
+    });
+
+  if (stockErr) throw new Error(stockErr.message);
+  const stockRow = (stockResult as any[])?.[0];
+  if (!stockRow || !stockRow.ok) {
+    throw new Error(stockRow?.error_message || 'Échec de l’ajustement de stock.');
+  }
+
+  // Record stock_adjustment (métier - séparé de l'idempotence)
   await supabase.from('stock_adjustments').insert({
     business_id:     businessId,
     product_id:      payload.product_id,
@@ -118,21 +159,6 @@ export async function adjustStock(payload: StockAdjustmentPayload): Promise<Acti
     quantity_after:  qtyAfter,
     reason:          payload.reason.trim(),
     created_by:      userId,
-  });
-
-  // Record inventory_movement
-  const diff = qtyAfter - qtyBefore;
-  await supabase.from('inventory_movements').insert({
-    business_id:    businessId,
-    product_id:     payload.product_id,
-    movement_type:  diff >= 0 ? 'adjustment_in' : 'adjustment_out',
-    quantity:       Math.abs(diff),
-    unit_cost:      0,
-    total_cost:     0,
-    currency:       'HTG',
-    reference_type: 'adjustment',
-    notes:          payload.reason.trim(),
-    created_by:     userId,
   });
 
   // Resolve or update low_stock_alert
