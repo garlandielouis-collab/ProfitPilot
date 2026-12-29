@@ -190,7 +190,10 @@ type CreditSettlement =
  * Accepte l'id d'une vente, ou celui d'une ligne customer_transactions
  * rattachée à une vente.
  */
-export async function markCustomerCreditPaid(transactionOrSaleId: string): Promise<ActionResult<CreditSettlement>> {
+export async function markCustomerCreditPaid(
+  transactionOrSaleId: string,
+  clientRef?: string,
+): Promise<ActionResult<CreditSettlement>> {
   return attempt(async () => {
   const { supabase, businessId, userId, can, exchangeRate, exchangeRateSet } = await getBusinessContext();
   // Même droit que /creances : encaisser fait entrer de l'argent en caisse et
@@ -259,6 +262,26 @@ export async function markCustomerCreditPaid(transactionOrSaleId: string): Promi
   if (claimErr) throw new Error(claimErr.message);
   if (!claimed?.length) return { settled: false, reason: 'changed' };
 
+  // Idempotence côté serveur : si un clientRef a été transmis et qu'une
+  // transaction de paiement avec ce ref existe déjà pour cette vente
+  // (créée il y a moins de 10 minutes), ne pas en créer une seconde.
+  if (clientRef) {
+    const { data: existing } = await supabase
+      .from('customer_transactions')
+      .select('id, amount, currency')
+      .eq('business_id', businessId)
+      .eq('customer_id', sale.customer_id)
+      .eq('reference_type', 'sale')
+      .eq('reference_id', saleId)
+      .eq('type', 'payment')
+      .ilike('description', `%client_ref:${clientRef}%`)
+      .gte('transaction_date', new Date(Date.now() - 10 * 60 * 1000).toISOString())
+      .maybeSingle();
+    if (existing) {
+      return { settled: true, amount: Number(existing.amount), currency: (existing.currency ?? currency) as 'HTG' | 'USD' };
+    }
+  }
+
   const { data: payment, error: insertErr } = await supabase
     .from('customer_transactions')
     .insert({
@@ -268,7 +291,7 @@ export async function markCustomerCreditPaid(transactionOrSaleId: string): Promi
       type:             'payment',
       amount,
       currency,
-      description:      'Peman kredi',
+      description:      `Peman kredi | client_ref:${clientRef ?? ''}`,
       reference_type:   'sale',
       reference_id:     saleId,
       created_by:       userId,
