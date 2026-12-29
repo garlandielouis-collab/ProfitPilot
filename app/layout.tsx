@@ -7,6 +7,7 @@ import { AppShell }        from '../components/AppShell';
 import { RegisterSW }     from '../components/RegisterSW';
 import { AppOnly }        from '../components/AppOnly';
 import { OfflineSalesSync } from '../components/offline/OfflineSalesSync';
+import { OfflinePaymentSync } from '../components/offline/OfflinePaymentSync';
 import { SpacingDebugger } from '../components/dev/SpacingDebugger';
 
 // Une seule famille de police, longtemps (masterclass §10). Plus Jakarta Sans
@@ -106,6 +107,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             à faire sur la vitrine que visite son client. */}
         <AppOnly>
           <OfflineSalesSync />
+          {/* Rejeu des paiements clients saisis hors connexion (Customer Payment Recovery).
+              Sous `AppOnly` : il rejoue les paiements du MARCHAND, et n'a donc rien
+              à faire sur la vitrine que visite son client. */}
+          <OfflinePaymentSync />
         </AppOnly>
         {/* Le carré rouge, version développeur (masterclass §2) — Maj + G.
             Jamais chez un marchand : la condition retire le composant du

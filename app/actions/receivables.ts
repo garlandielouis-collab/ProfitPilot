@@ -155,6 +155,7 @@ async function collectOnSale(
   saleId: string,
   requested: number | 'rest',
   paymentMethod: ReceivablePaymentMethod,
+  clientRef?: string,
 ): Promise<ReceivablePaymentResult> {
   const { supabase, businessId, userId } = ctx;
 
@@ -214,6 +215,24 @@ async function collectOnSale(
   if (claimErr) throw new Error(claimErr.message);
   if (!claimed?.length) return { settled: false, reason: 'changed' };
 
+  // 2. Idempotence côté serveur : si un clientRef a été transmis et qu'un
+  //    versement avec ce ref existe déjà pour cette vente (créé il y a moins
+  //    de 10 minutes), ne pas en créer un second. Le clientRef est stocké
+  //    dans notes pour traçabilité.
+  if (clientRef) {
+    const { data: existing } = await supabase
+      .from('sale_payments')
+      .select('id, amount, currency, payment_method, notes')
+      .eq('sale_id', saleId)
+      .eq('business_id', businessId)
+      .ilike('notes', `%client_ref:${clientRef}%`)
+      .gte('created_at', new Date(Date.now() - 10 * 60 * 1000).toISOString())
+      .maybeSingle();
+    if (existing) {
+      return { settled: true, amount, currency, balanceDue: 0, fullyPaid: true };
+    }
+  }
+
   // 2. Trace du versement. Son id est la clé d'idempotence de l'écriture.
   const { data: payment, error: pErr } = await supabase
     .from('sale_payments')
@@ -223,7 +242,7 @@ async function collectOnSale(
       amount,
       currency,
       payment_method: paymentMethod,
-      notes:          fullyPaid ? 'Solde de créance' : 'Acompte sur créance',
+      notes:          `${fullyPaid ? 'Solde de créance' : 'Acompte sur créance'} | client_ref:${clientRef ?? ''}`,
       received_by:    userId,
     })
     .select('id')
@@ -310,6 +329,7 @@ export async function recordReceivablePayment(
   saleId: string,
   amount: number,
   paymentMethod: ReceivablePaymentMethod = 'Cash',
+  clientRef?: string,
 ): Promise<ReceivablePaymentResult> {
   await assertFeature('receivables');
   const ctx = await getBusinessContext();
@@ -318,7 +338,7 @@ export async function recordReceivablePayment(
     return { settled: false, reason: 'invalid_amount' };
   }
 
-  return collectOnSale(ctx, saleId, amount, paymentMethod);
+  return collectOnSale(ctx, saleId, amount, paymentMethod, clientRef);
 }
 
 /**
@@ -330,7 +350,10 @@ export async function recordReceivablePayment(
  * customer_transactions exige un customer_id, on solde donc par le cœur
  * ci-dessus (trace sale_payments).
  */
-export async function markReceivablePaid(saleId: string): Promise<ActionResult<ReceivablePaymentResult>> {
+export async function markReceivablePaid(
+  saleId: string,
+  clientRef?: string,
+): Promise<ActionResult<ReceivablePaymentResult>> {
   return attempt(async () => {
   await assertFeature('receivables');
   const ctx = await getBusinessContext();
@@ -346,7 +369,7 @@ export async function markReceivablePaid(saleId: string): Promise<ActionResult<R
   if (error) throw new Error(error.message);
   if (!sale) return { settled: false, reason: 'not_found' };
 
-  if (!sale.customer_id) return collectOnSale(ctx, saleId, 'rest', 'Cash');
+  if (!sale.customer_id) return collectOnSale(ctx, saleId, 'rest', 'Cash', clientRef);
 
   // `markCustomerCreditPaid` est elle aussi enveloppée : on l'ouvre ici, à
   // l'intérieur de notre propre `attempt`. Un refus métier qu'elle lèverait
