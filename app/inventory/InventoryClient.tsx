@@ -9,7 +9,10 @@ import {
   getInventoryMovements,
   type InventoryProduct,
   type InventoryMovement,
+  type TransferContext,
+  type TransferRecord,
 } from '../actions/inventory';
+import { TransferPanel } from './TransferPanel';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Package,
@@ -24,6 +27,7 @@ import {
   ArrowDownRight,
   History,
   Warehouse,
+  ArrowLeftRight,
   X,
   ChevronRight,
 } from 'lucide-react';
@@ -51,6 +55,8 @@ const movementConfig: Record<string, { label: string; Icon: any; color: string; 
   purchase_in:    { label: 'Acha',         Icon: ArrowUpRight,   color: '#50C878', bg: '#EAF7EF' },
   adjustment_in:  { label: 'Ajisteman +',  Icon: ArrowUpRight,   color: '#1D4ED8', bg: '#EAF0FD' },
   adjustment_out: { label: 'Ajisteman -',  Icon: ArrowDownRight, color: '#B45309', bg: '#FDF3E4' },
+  transfer_in:    { label: 'Transfè +',    Icon: ArrowLeftRight, color: '#059669', bg: '#D1FAE5' },
+  transfer_out:   { label: 'Transfè -',    Icon: ArrowLeftRight, color: '#0D9488', bg: '#CCFBF1' },
 };
 
 function stockLabel(qty: number): { label: string; color: string; bg: string } {
@@ -225,16 +231,20 @@ function AdjustModal({ product, onClose, onSaved }: AdjustModalProps) {
 export function InventoryClient({
   initialInventory,
   initialMovements,
+  initialTransferContext,
+  initialTransfers,
 }: {
   initialInventory: InventoryProduct[];
   initialMovements: InventoryMovement[];
+  initialTransferContext: TransferContext;
+  initialTransfers: TransferRecord[];
 }) {
   const [inventory, setInventory] = useState<InventoryProduct[]>(initialInventory);
   const [movements, setMovements] = useState<InventoryMovement[]>(initialMovements);
   const [loading,    setLoading]   = useState(false);
   const [movLoading, setMovLoading] = useState(false);
   const [error,      setError]     = useState('');
-  const [tab,        setTab]       = useState<'stock' | 'history'>('stock');
+  const [tab,        setTab]       = useState<'stock' | 'history' | 'transfers'>('stock');
   const [adjustProduct, setAdjustProduct] = useState<InventoryProduct | null>(null);
   const [topSold, setTopSold] = useState<Array<{ name: string; qty: number; revenue: number }>>([]);
 
@@ -460,6 +470,15 @@ export function InventoryClient({
             <History size={15} />
             Istorik Mouvman
           </button>
+          <button
+            onClick={() => setTab('transfers')}
+            className={`flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-medium transition ${
+              tab === 'transfers' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <ArrowLeftRight size={15} />
+            Transferts
+          </button>
         </div>
 
         <AnimatePresence mode="wait">
@@ -595,7 +614,7 @@ export function InventoryClient({
                 )}
               </div>
             </motion.div>
-          ) : (
+          ) : tab === 'history' ? (
             <motion.div
               key="history"
               initial={{ opacity: 0, y: 8 }}
@@ -651,6 +670,18 @@ export function InventoryClient({
                   );
                 })
               )}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="transfers"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+            >
+              <TransferPanel
+                initialContext={initialTransferContext}
+                initialTransfers={initialTransfers}
+              />
             </motion.div>
           )}
         </AnimatePresence>

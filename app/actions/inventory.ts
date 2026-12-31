@@ -309,3 +309,270 @@ export async function getInventoryMovements(limit = 50): Promise<InventoryMoveme
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     .slice(0, limit);
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TRANSFERTS D'ENTREPÔTS
+//
+// Toutes les mutations passent exclusivement par fn_stock_transfer() (noyau
+// transactionnel). Aucune mise à jour directe de products.stock_quantity ou
+// warehouse_stock depuis ces actions.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export type Warehouse = {
+  id: string;
+  name: string;
+  is_default: boolean;
+};
+
+/** Ligne de stock par entrepôt (produits simples : variant_id nul). */
+export type TransferStockRow = {
+  product_id: string;
+  warehouse_id: string;
+  quantity: number;
+};
+
+export type TransferProduct = {
+  id: string;
+  name: string;
+  sku: string | null;
+};
+
+export type TransferContext = {
+  warehouses: Warehouse[];
+  stock: TransferStockRow[];
+  products: TransferProduct[];
+};
+
+export type TransferRecord = {
+  /** Clé de groupe = operation_key / reference_id des deux mouvements. */
+  id: string;
+  product_id: string;
+  product_name: string;
+  source_warehouse_id: string;
+  source_name: string;
+  dest_warehouse_id: string;
+  dest_name: string;
+  quantity: number;
+  notes: string | null;
+  created_at: string;
+  status: 'completed';
+};
+
+export type CreateTransferPayload = {
+  source_warehouse_id: string;
+  dest_warehouse_id: string;
+  product_id: string;
+  quantity: number;
+  note?: string;
+  /**
+   * Clé d'idempotence stable générée côté client pour CETTE soumission.
+   * Conservée en cas de nouvelle tentative réseau : un rejeu avec la même clé
+   * ne transfère jamais deux fois.
+   */
+  operation_key: string;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Données nécessaires au formulaire de transfert : entrepôts du business,
+ * stock par entrepôt et catalogue produits. Tout est cadré par business_id
+ * (les politiques RLS filtrent aussi, mais le filtre explicite reste la
+ * défense en profondeur).
+ */
+export async function getTransferContext(): Promise<TransferContext> {
+  const { supabase, businessId } = await getBusinessContext();
+
+  const [whRes, stockRes, prodRes] = await Promise.all([
+    supabase
+      .from('warehouses')
+      .select('id, name, is_default')
+      .eq('business_id', businessId)
+      .is('deleted_at', null)
+      .order('is_default', { ascending: false })
+      .order('name', { ascending: true }),
+    supabase
+      .from('warehouse_stock')
+      .select('product_id, warehouse_id, quantity, variant_id')
+      .eq('business_id', businessId)
+      .is('variant_id', null),
+    supabase
+      .from('products')
+      .select('id, name, sku')
+      .eq('business_id', businessId)
+      .order('name', { ascending: true }),
+  ]);
+
+  if (whRes.error) throw new Error(whRes.error.message);
+  if (stockRes.error) throw new Error(stockRes.error.message);
+  if (prodRes.error) throw new Error(prodRes.error.message);
+
+  return {
+    warehouses: (whRes.data ?? []) as Warehouse[],
+    stock: (stockRes.data ?? []).map((r: any) => ({
+      product_id: r.product_id,
+      warehouse_id: r.warehouse_id,
+      quantity: Number(r.quantity ?? 0),
+    })),
+    products: (prodRes.data ?? []) as TransferProduct[],
+  };
+}
+
+/**
+ * Historique des transferts reconstitué depuis inventory_movements.
+ *
+ * Chaque transfert produit deux lignes (transfer_out source, transfer_in
+ * destination) partageant le même reference_id (= operation_key). On lit les
+ * jambes de sortie (une par transfert) et on retrouve la jambe d'entrée pour
+ * nommer la destination. Aucune table parallèle.
+ */
+export async function getTransferHistory(limit = 50): Promise<TransferRecord[]> {
+  const { supabase, businessId } = await getBusinessContext();
+
+  const { data: outRows, error: outErr } = await supabase
+    .from('inventory_movements')
+    .select('id, product_id, warehouse_id, quantity, notes, created_at, reference_id')
+    .eq('business_id', businessId)
+    .eq('movement_type', 'transfer_out')
+    .eq('reference_type', 'stock_transfer')
+    .not('reference_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (outErr) throw new Error(outErr.message);
+  if (!outRows || outRows.length === 0) return [];
+
+  const groupIds = outRows.map((r: any) => r.reference_id as string);
+
+  const [inRes, whRes, prodRes] = await Promise.all([
+    supabase
+      .from('inventory_movements')
+      .select('reference_id, warehouse_id')
+      .eq('business_id', businessId)
+      .eq('movement_type', 'transfer_in')
+      .in('reference_id', groupIds),
+    supabase
+      .from('warehouses')
+      .select('id, name')
+      .eq('business_id', businessId),
+    supabase
+      .from('products')
+      .select('id, name')
+      .eq('business_id', businessId),
+  ]);
+
+  if (inRes.error) throw new Error(inRes.error.message);
+  if (whRes.error) throw new Error(whRes.error.message);
+  if (prodRes.error) throw new Error(prodRes.error.message);
+
+  const destByGroup = new Map<string, string>();
+  for (const r of inRes.data ?? []) {
+    if (r.reference_id) destByGroup.set(r.reference_id, r.warehouse_id);
+  }
+  const whName = new Map((whRes.data ?? []).map((w: any) => [w.id, w.name]));
+  const prodName = new Map((prodRes.data ?? []).map((p: any) => [p.id, p.name]));
+
+  return outRows.map((r: any) => {
+    const destId = destByGroup.get(r.reference_id) ?? '';
+    return {
+      id: r.reference_id,
+      product_id: r.product_id,
+      product_name: prodName.get(r.product_id) ?? 'Produit supprimé',
+      source_warehouse_id: r.warehouse_id,
+      source_name: whName.get(r.warehouse_id) ?? 'Entrepôt inconnu',
+      dest_warehouse_id: destId,
+      dest_name: whName.get(destId) ?? 'Entrepôt inconnu',
+      quantity: Math.abs(Number(r.quantity ?? 0)),
+      notes: r.notes ?? null,
+      created_at: r.created_at,
+      status: 'completed' as const,
+    };
+  });
+}
+
+/**
+ * Exécute un transfert via fn_stock_transfer().
+ * Retourne un ActionResult (jamais de message technique levé à l'écran).
+ */
+export async function createTransfer(
+  payload: CreateTransferPayload,
+): Promise<ActionResult<{ transfer_id: string }>> {
+  return attempt(async () => {
+    // ── Validations serveur de tous les identifiants ──────────────────────
+    if (!payload.source_warehouse_id || !UUID_RE.test(payload.source_warehouse_id)) {
+      throw new UserFacingError('Entrepôt source invalide.');
+    }
+    if (!payload.dest_warehouse_id || !UUID_RE.test(payload.dest_warehouse_id)) {
+      throw new UserFacingError('Entrepôt destination invalide.');
+    }
+    if (!payload.product_id || !UUID_RE.test(payload.product_id)) {
+      throw new UserFacingError('Produit invalide.');
+    }
+    if (payload.source_warehouse_id === payload.dest_warehouse_id) {
+      throw new UserFacingError("L'entrepôt source et la destination doivent être différents.");
+    }
+    const qty = Math.floor(Number(payload.quantity));
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new UserFacingError('La quantité doit être un nombre entier positif.');
+    }
+    if (!payload.operation_key || !UUID_RE.test(payload.operation_key)) {
+      throw new UserFacingError('Clé d’idempotence invalide.');
+    }
+
+    const { supabase, businessId, userId } = await getBusinessContext();
+
+    // Vérification d'appartenance des deux entrepôts au business (défense en
+    // profondeur ; la fonction SQL re-vérifie de son côté).
+    const { data: whs, error: whErr } = await supabase
+      .from('warehouses')
+      .select('id, business_id')
+      .eq('business_id', businessId)
+      .in('id', [payload.source_warehouse_id, payload.dest_warehouse_id]);
+
+    if (whErr) throw new Error(whErr.message);
+    const ownedIds = new Set((whs ?? []).map((w: any) => w.id));
+    if (!ownedIds.has(payload.source_warehouse_id)) {
+      throw new UserFacingError('Entrepôt source introuvable dans votre entreprise.');
+    }
+    if (!ownedIds.has(payload.dest_warehouse_id)) {
+      throw new UserFacingError('Entrepôt destination introuvable dans votre entreprise.');
+    }
+
+    // Le produit doit appartenir au business.
+    const { data: prod, error: prodErr } = await supabase
+      .from('products')
+      .select('id, business_id')
+      .eq('id', payload.product_id)
+      .eq('business_id', businessId)
+      .maybeSingle();
+
+    if (prodErr) throw new Error(prodErr.message);
+    if (!prod) throw new UserFacingError('Produit introuvable dans votre entreprise.');
+
+    const { data, error } = await supabase.rpc('fn_stock_transfer', {
+      p_operation_key: payload.operation_key,
+      p_business_id: businessId,
+      p_source_warehouse: payload.source_warehouse_id,
+      p_dest_warehouse: payload.dest_warehouse_id,
+      p_product_id: payload.product_id,
+      p_variant_id: null,
+      p_quantity: qty,
+      p_unit_cost: 0,
+      p_currency: 'HTG',
+      p_notes: payload.note?.trim() || null,
+      p_created_by: userId,
+    });
+
+    if (error) throw new Error(error.message);
+
+    const row = (data as any[])?.[0];
+    if (!row || row.ok !== true) {
+      // Les erreurs fonctionnelles du noyau (stock insuffisant, etc.) portent
+      // un message lisible : on le transmet tel quel au marchand.
+      throw new UserFacingError(row?.error_message || 'Le transfert a échoué.');
+    }
+
+    revalidatePath('/inventory');
+    return { transfer_id: payload.operation_key };
+  });
+}
