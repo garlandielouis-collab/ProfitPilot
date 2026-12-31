@@ -36,18 +36,21 @@ BEGIN
   -- Vérification d'existence
   PERFORM 1 FROM public.businesses WHERE id = p_business_id;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT FALSE, 'BUSINESS_NOT_FOUND', 'Entreprise introuvable.', NULL, NULL;
+    RETURN QUERY SELECT FALSE, 'BUSINESS_NOT_FOUND', 'Entreprise introuvable.', NULL::INTEGER, NULL::INTEGER;
+    RETURN;
   END IF;
 
   PERFORM 1 FROM public.products WHERE id = p_product_id AND business_id = p_business_id;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT FALSE, 'PRODUCT_NOT_FOUND', 'Produit introuvable.', NULL, NULL;
+    RETURN QUERY SELECT FALSE, 'PRODUCT_NOT_FOUND', 'Produit introuvable.', NULL::INTEGER, NULL::INTEGER;
+    RETURN;
   END IF;
 
   IF p_warehouse_id IS NOT NULL THEN
     PERFORM 1 FROM public.warehouses WHERE id = p_warehouse_id AND business_id = p_business_id;
     IF NOT FOUND THEN
-      RETURN QUERY SELECT FALSE, 'WAREHOUSE_NOT_FOUND', 'Entrepôt introuvable.', NULL, NULL;
+      RETURN QUERY SELECT FALSE, 'WAREHOUSE_NOT_FOUND', 'Entrepôt introuvable.', NULL::INTEGER, NULL::INTEGER;
+      RETURN;
     END IF;
   END IF;
 
@@ -58,7 +61,8 @@ BEGIN
     FROM public.stock_operations WHERE operation_key = p_operation_key;
     SELECT stock_quantity INTO v_product_stock
     FROM public.products WHERE id = p_product_id;
-    RETURN QUERY SELECT TRUE, NULL, NULL, v_new_qty, v_product_stock;
+    RETURN QUERY SELECT TRUE, NULL::TEXT, NULL::TEXT, v_new_qty, v_product_stock;
+    RETURN;
   END IF;
 
   -- Quantité actuelle
@@ -67,13 +71,14 @@ BEGIN
   WHERE business_id = p_business_id
     AND warehouse_id = p_warehouse_id
     AND product_id = p_product_id
-    AND variant_id = p_variant_id;
+    AND variant_id IS NOT DISTINCT FROM p_variant_id;
 
   -- Vérification stock suffisant
   IF p_quantity < 0 AND v_current_qty + p_quantity < 0 THEN
     RETURN QUERY SELECT FALSE, 'INSUFFICIENT_STOCK',
       'Stock insuffisant : ' || v_current_qty || ' disponible, ' || (-p_quantity) || ' demandé.',
-      NULL, NULL;
+      NULL::INTEGER, NULL::INTEGER;
+    RETURN;
   END IF;
 
   v_new_qty := v_current_qty + p_quantity;

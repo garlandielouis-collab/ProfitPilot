@@ -111,44 +111,63 @@ DECLARE
   v_current_qty   INTEGER;
   v_new_qty       INTEGER;
   v_product_stock INTEGER;
-  v_op_exists     BOOLEAN;
+  v_is_new        INTEGER;
 BEGIN
   -- ─────────────────────────────────────────────────────────────────────────
   -- 0. Vérification d'existence des entités (isolation multi-entreprises)
   -- ─────────────────────────────────────────────────────────────────────────
   PERFORM 1 FROM public.businesses WHERE id = p_business_id;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT FALSE, 'BUSINESS_NOT_FOUND', 'Entreprise introuvable.', NULL, NULL;
+    RETURN QUERY SELECT FALSE, 'BUSINESS_NOT_FOUND', 'Entreprise introuvable.', NULL::INTEGER, NULL::INTEGER;
+    RETURN;
   END IF;
 
   PERFORM 1 FROM public.products WHERE id = p_product_id AND business_id = p_business_id;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT FALSE, 'PRODUCT_NOT_FOUND', 'Produit introuvable dans cette entreprise.', NULL, NULL;
+    RETURN QUERY SELECT FALSE, 'PRODUCT_NOT_FOUND', 'Produit introuvable dans cette entreprise.', NULL::INTEGER, NULL::INTEGER;
+    RETURN;
   END IF;
 
   IF p_warehouse_id IS NOT NULL THEN
     PERFORM 1 FROM public.warehouses WHERE id = p_warehouse_id AND business_id = p_business_id;
     IF NOT FOUND THEN
-      RETURN QUERY SELECT FALSE, 'WAREHOUSE_NOT_FOUND', 'Entrepôt introuvable dans cette entreprise.', NULL, NULL;
+      RETURN QUERY SELECT FALSE, 'WAREHOUSE_NOT_FOUND', 'Entrepôt introuvable dans cette entreprise.', NULL::INTEGER, NULL::INTEGER;
+      RETURN;
     END IF;
   END IF;
 
   -- ─────────────────────────────────────────────────────────────────────────
-  -- 1. Idempotence : si operation_key a déjà été utilisée, retourner le
-  --    résultat enregistré sans rien modifier.
+  -- 1. Idempotence : enregistrer la clé d'opération (protégée par l'index
+  --    unique sur operation_key). Si la clé existe déjà, c'est un doublon :
+  --    retourner le résultat existant sans rien modifier.
   -- ─────────────────────────────────────────────────────────────────────────
-  SELECT EXISTS (
-    SELECT 1 FROM public.stock_operations WHERE operation_key = p_operation_key
-  ) INTO v_op_exists;
+  INSERT INTO public.stock_operations (
+    business_id, operation_key, operation_type, warehouse_id,
+    product_id, variant_id, quantity, unit_cost, currency,
+    reference_type, reference_id, notes, created_by
+  )
+  VALUES (
+    p_business_id, p_operation_key, p_operation_type, p_warehouse_id,
+    p_product_id, p_variant_id, p_quantity, p_unit_cost, p_currency,
+    p_reference_type, p_reference_id, p_notes, p_created_by
+  )
+  ON CONFLICT (operation_key) DO NOTHING
+  RETURNING 1 INTO v_is_new;
 
-  IF v_op_exists THEN
-    SELECT quantity INTO v_new_qty
-    FROM public.stock_operations WHERE operation_key = p_operation_key;
+  IF v_is_new IS NULL THEN
+    -- Clé existante : opération déjà exécutée, retourner l'état actuel
+    SELECT COALESCE(quantity, 0) INTO v_new_qty
+    FROM public.warehouse_stock
+    WHERE business_id = p_business_id
+      AND warehouse_id = p_warehouse_id
+      AND product_id = p_product_id
+      AND variant_id IS NOT DISTINCT FROM p_variant_id;
 
     SELECT stock_quantity INTO v_product_stock
     FROM public.products WHERE id = p_product_id;
 
     RETURN QUERY SELECT TRUE, NULL, NULL, v_new_qty, v_product_stock;
+    RETURN;
   END IF;
 
   -- ─────────────────────────────────────────────────────────────────────────
@@ -159,16 +178,19 @@ BEGIN
   WHERE business_id = p_business_id
     AND warehouse_id = p_warehouse_id
     AND product_id = p_product_id
-    AND variant_id = p_variant_id;
+    AND variant_id IS NOT DISTINCT FROM p_variant_id;
 
   -- ─────────────────────────────────────────────────────────────────────────
   -- 3. Vérification de stock suffisant pour les sorties
   -- ─────────────────────────────────────────────────────────────────────────
   IF p_quantity < 0 THEN
     IF v_current_qty + p_quantity < 0 THEN
+      -- Nettoyer l'entrée d'idempotence car l'opération a échoué
+      DELETE FROM public.stock_operations WHERE operation_key = p_operation_key;
       RETURN QUERY SELECT FALSE, 'INSUFFICIENT_STOCK',
         'Stock insuffisant : disponible ' || v_current_qty || ', demandé ' || (-p_quantity) || '.',
-        NULL, NULL;
+        NULL::INTEGER, NULL::INTEGER;
+      RETURN;
     END IF;
   END IF;
 
@@ -197,20 +219,6 @@ BEGIN
   SET stock_quantity = stock_quantity + p_quantity,
       updated_at = NOW()
   WHERE id = p_product_id;
-
-  -- ─────────────────────────────────────────────────────────────────────────
-  -- 6. Enregistrement dans stock_operations (idempotence)
-  -- ─────────────────────────────────────────────────────────────────────────
-  INSERT INTO public.stock_operations (
-    business_id, operation_key, operation_type, warehouse_id,
-    product_id, variant_id, quantity, unit_cost, currency,
-    reference_type, reference_id, notes, created_by
-  )
-  VALUES (
-    p_business_id, p_operation_key, p_operation_type, p_warehouse_id,
-    p_product_id, p_variant_id, p_quantity, p_unit_cost, p_currency,
-    p_reference_type, p_reference_id, p_notes, p_created_by
-  );
 
   -- ─────────────────────────────────────────────────────────────────────────
   -- 7. Retour du résultat
@@ -272,7 +280,8 @@ BEGIN
   -- ─────────────────────────────────────────────────────────────────────────
   PERFORM 1 FROM public.businesses WHERE id = p_business_id;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT FALSE, 'BUSINESS_NOT_FOUND', 'Entreprise introuvable.', NULL, NULL;
+    RETURN QUERY SELECT FALSE, 'BUSINESS_NOT_FOUND', 'Entreprise introuvable.', NULL::INTEGER, NULL::INTEGER;
+    RETURN;
   END IF;
 
   -- ─────────────────────────────────────────────────────────────────────────
@@ -288,6 +297,7 @@ BEGIN
     WHERE operation_key = p_operation_key AND operation_type = 'transfer_out';
 
     RETURN QUERY SELECT TRUE, NULL, NULL, -v_source_current, v_source_current;
+    RETURN;
   END IF;
 
   -- ─────────────────────────────────────────────────────────────────────────
@@ -298,12 +308,13 @@ BEGIN
   WHERE business_id = p_business_id
     AND warehouse_id = p_source_warehouse
     AND product_id = p_product_id
-    AND variant_id = p_variant_id;
+    AND variant_id IS NOT DISTINCT FROM p_variant_id;
 
   IF p_quantity > v_source_current THEN
     RETURN QUERY SELECT FALSE, 'INSUFFICIENT_STOCK',
       'Stock insuffisant dans l''entrepôt source : ' || v_source_current || ', demandé ' || p_quantity || '.',
-      NULL, NULL;
+      NULL::INTEGER, NULL::INTEGER;
+    RETURN;
   END IF;
 
   -- ─────────────────────────────────────────────────────────────────────────
@@ -360,14 +371,14 @@ BEGIN
   WHERE business_id = p_business_id
     AND warehouse_id = p_source_warehouse
     AND product_id = p_product_id
-    AND variant_id = p_variant_id;
+    AND variant_id IS NOT DISTINCT FROM p_variant_id;
 
   SELECT COALESCE(quantity, 0) INTO v_dest_current
   FROM public.warehouse_stock
   WHERE business_id = p_business_id
     AND warehouse_id = p_dest_warehouse
     AND product_id = p_product_id
-    AND variant_id = p_variant_id;
+    AND variant_id IS NOT DISTINCT FROM p_variant_id;
 
   RETURN QUERY SELECT TRUE, NULL, NULL, v_source_current, v_dest_current;
 END;

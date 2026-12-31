@@ -58,7 +58,8 @@ CREATE TABLE public.products (
   stock_quantity INTEGER DEFAULT 0 CHECK (stock_quantity >= 0),
   currency TEXT NOT NULL DEFAULT 'HTG',
   reorder_point INTEGER DEFAULT 0,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE public.product_variants (
