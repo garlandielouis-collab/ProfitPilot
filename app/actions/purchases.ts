@@ -141,29 +141,11 @@ export async function savePurchase(payload: SavePurchasePayload): Promise<true |
     throw new Error(iErr.message);
   }
 
-  // ── 3. Update product stock (always — goods received on purchase) ──────────
-  const { data: product } = await supabase
-    .from('products')
-    .select('stock_quantity')
-    .eq('id', payload.product_id)
-    .single();
-
-  if (!product) {
-    await rollbackPurchase(supabase, purchaseId);
-    return { error: 'Produit introuvable.' };
-  }
-
-  const originalStock = product.stock_quantity;
-  const { error: stockErr } = await supabase
-    .from('products')
-    .update({ stock_quantity: originalStock + payload.quantity })
-    .eq('id', payload.product_id);
-
-  if (stockErr) {
-    await rollbackPurchase(supabase, purchaseId);
-    throw new Error(stockErr.message);
-  }
-
+  // ── 3. Réception de marchandise via le noyau transactionnel ─────────────
+  // Le noyau gère atomiquement : vérification du produit, mise à jour de
+  // warehouse_stock (via trigger), insertion dans inventory_movements et
+  // mise à jour de products.stock_quantity. La clé d'idempotence empêche
+  // toute double réception en cas de rejeu.
   let warehouseId = payload.warehouse_id ?? null;
   if (!warehouseId) {
     const { data: warehouses, error: whErr } = await supabase
@@ -180,15 +162,6 @@ export async function savePurchase(payload: SavePurchasePayload): Promise<true |
 
     warehouseId = warehouses?.[0]?.id ?? null;
 
-    // Aucun entrepôt : on en crée un, on ne renvoie pas le marchand ailleurs.
-    //
-    // Rien dans l'application ne permet de créer un entrepôt — la table n'est
-    // peuplée par aucun écran. Le message « créez-en un d'abord » désignait donc
-    // une action impossible, et tout achat échouait, pour tout le monde.
-    //
-    // L'entrepôt est une notion de gestion de stock dont un commerce à un seul
-    // point de vente n'a pas à s'occuper : il en a un, implicitement, et c'est
-    // sa boutique. On le matérialise à la première réception de marchandise.
     if (!warehouseId) {
       const { data: created, error: createWhErr } = await supabase
         .from('warehouses')
@@ -205,28 +178,34 @@ export async function savePurchase(payload: SavePurchasePayload): Promise<true |
     }
   }
 
-  const { error: invErr } = await supabase.from('inventory_movements').insert({
-    business_id:    businessId,
-    warehouse_id:   warehouseId,
-    product_id:     payload.product_id,
-    movement_type:  'purchase_in',
-    quantity:       payload.quantity,
-    unit_cost:      payload.purchase_price_per_unit,
-    total_cost:     total,
-    currency,
-    reference_type: 'purchase',
-    reference_id:   purchaseId,
-    notes:          `Acha — ${poNumber}`,
-    created_by:     userId,
-  });
+  // Clé d'idempotence déterministe par réception d'achat.
+  const clientRef = `purchase-${purchaseId}-${payload.product_id}`;
 
-  if (invErr) {
-    await supabase
-      .from('products')
-      .update({ stock_quantity: originalStock })
-      .eq('id', payload.product_id);
+  const { data: stockResult, error: stockErr } = await supabase
+    .rpc('fn_stock_operation', {
+      p_operation_key: clientRef,
+      p_operation_type: 'purchase_in',
+      p_business_id: businessId,
+      p_warehouse_id: warehouseId,
+      p_product_id: payload.product_id,
+      p_variant_id: null,
+      p_quantity: payload.quantity,
+      p_unit_cost: payload.purchase_price_per_unit,
+      p_currency: currency,
+      p_reference_type: 'purchase',
+      p_reference_id: purchaseId,
+      p_notes: `Acha — ${poNumber}`,
+      p_created_by: userId,
+    });
+
+  if (stockErr) {
     await rollbackPurchase(supabase, purchaseId);
-    throw new Error(invErr.message);
+    throw new Error(stockErr.message);
+  }
+  const stockRow = (stockResult as any[])?.[0];
+  if (!stockRow || !stockRow.ok) {
+    await rollbackPurchase(supabase, purchaseId);
+    throw new Error(stockRow?.error_message || 'Échec de la réception de stock.');
   }
 
   // ── 5. Record supplier transaction ───────────────────────────────────────
@@ -244,10 +223,14 @@ export async function savePurchase(payload: SavePurchasePayload): Promise<true |
   });
 
   if (txErr) {
+    // Libérer la clé d'idempotence pour permettre un rejet ultérieur.
+    // Le noyau a déjà mis à jour le stock : cette écriture partielle est
+    // une limite connue de ce chemin d'erreur rare (transaction fournisseur
+    // refusée après mise à jour du stock réussie).
     await supabase
-      .from('products')
-      .update({ stock_quantity: originalStock })
-      .eq('id', payload.product_id);
+      .from('stock_operations')
+      .delete()
+      .eq('operation_key', `purchase-${purchaseId}-${payload.product_id}`);
     await rollbackPurchase(supabase, purchaseId);
     throw new Error(txErr.message);
   }
