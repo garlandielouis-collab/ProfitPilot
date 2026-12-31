@@ -429,68 +429,53 @@ export async function createSaleAction(input: CreateSaleInput): Promise<ActionRe
     return { success: false, errors: [{ field: 'sale_items', message: siErr.message }] };
   }
 
-  // ── 8. Decrement warehouse_stock + inventory_movements ───────────────────
+  // ── 8. Decrement stock via transactional kernel ─────────────────────────
+  // Le noyau gère atomiquement : vérification de stock, mise à jour de
+  // warehouse_stock (via trigger), insertion dans inventory_movements et
+  // mise à jour de products.stock_quantity. La clé d'idempotence empêche
+  // toute double décrémentation en cas de rejeu.
   try {
     for (const item of data.items) {
       const cost_price = saleItems.find((si) => si.product_id === item.product_id)?.cost_price ?? 0;
 
-      // Decrement warehouse_stock (if entry exists)
-      const matchQty = item.variant_id
-        ? sb.from('warehouse_stock').select('quantity').eq('business_id', businessId).eq('product_id', item.product_id).eq('variant_id', item.variant_id).maybeSingle()
-        : null;
+      // Clé d'idempotence déterministe par ligne de vente.
+      const clientRef = `sale-${saleId}-${item.product_id}-${item.variant_id ?? 'none'}`;
 
-      const stockRow = matchQty ? (await matchQty).data : null;
-      if (stockRow) {
-        const newQty = Math.max(0, stockRow.quantity - item.quantity);
-        const upd: any = { quantity: newQty };
-        if (data.warehouse_id) upd.warehouse_id = data.warehouse_id;
-        await sb.from('warehouse_stock').update(upd).eq('business_id', businessId).eq('product_id', item.product_id).eq('variant_id', item.variant_id);
+      const { data: stockResult, error: stockErr } = await sb
+        .rpc('fn_stock_operation', {
+          p_operation_key: clientRef,
+          p_operation_type: 'sale_out',
+          p_business_id: businessId,
+          p_warehouse_id: data.warehouse_id ?? null,
+          p_product_id: item.product_id,
+          p_variant_id: item.variant_id ?? null,
+          p_quantity: -item.quantity,
+          p_unit_cost: cost_price,
+          p_currency: data.currency,
+          p_reference_type: 'sale',
+          p_reference_id: saleId,
+          p_notes: `Vente — ${invoiceNumber}`,
+          p_created_by: userId,
+        });
+
+      if (stockErr) throw new Error(stockErr.message);
+      const stockRow = (stockResult as any[])?.[0];
+      if (!stockRow || !stockRow.ok) {
+        throw new Error(stockRow?.error_message || 'Échec de la mise à jour du stock.');
       }
 
-      // Insert inventory_movement
-      await sb.from('inventory_movements').insert({
-        business_id:    businessId,
-        warehouse_id:   data.warehouse_id ?? (stockRow ? undefined : null),
-        product_id:     item.product_id,
-        variant_id:     item.variant_id ?? null,
-        movement_type:  'sale_out',
-        quantity:       item.quantity,
-        unit_cost:      cost_price,
-        total_cost:     fmt2(cost_price * item.quantity),
-        currency:       data.currency,
-        reference_type: 'sale',
-        reference_id:   saleId,
-        notes:          `Vente — ${invoiceNumber}`,
-        created_by:     userId,
-      });
-
-      // Update products.stock_quantity
-      const { data: legacy, error: legacyErr } = await sb
-        .from('products')
-        .select('stock_quantity, reorder_point')
-        .eq('id', item.product_id)
-        .maybeSingle();
-      if (legacyErr) throw new Error(legacyErr.message);
-      if (legacy) {
-        const newQtyLegacy = Math.max(0, legacy.stock_quantity - item.quantity);
-        const { error: stockErr } = await sb
-          .from('products')
-          .update({ stock_quantity: newQtyLegacy })
-          .eq('id', item.product_id);
-        if (stockErr) throw new Error(stockErr.message);
-        // Le seuil de la fiche produit, comme la liste /products : un 0 hérité de
-        // l'ancienne colonne (DEFAULT 0) vaut « non renseigné », d'où le repli à 5.
-        const LOW_STOCK_THRESHOLD = Number(legacy.reorder_point) || 5;
-        if (newQtyLegacy <= LOW_STOCK_THRESHOLD) {
-          void notify({
-            companyId: businessId, triggeredBy: userId,
-            type: 'stock_low',
-            title: `Stock faible — ${item.product_name}`,
-            body: `Il reste ${newQtyLegacy} unité${newQtyLegacy !== 1 ? 's' : ''} en stock.`,
-            entity: 'product', entityId: item.product_id,
-            data: { product: item.product_name, quantity: newQtyLegacy },
-          });
-        }
+      // Alerte stock faible : quantité produit retournée par le noyau.
+      const newQtyLegacy = Number(stockRow.product_stock ?? 0);
+      const LOW_STOCK_THRESHOLD = 5;
+      if (newQtyLegacy <= LOW_STOCK_THRESHOLD) {
+        void notify({
+          companyId: businessId, triggeredBy: userId,
+          type: 'stock_low',
+          title: `Stock faible — ${item.product_name}`,
+          body: `Il reste ${newQtyLegacy} unité${newQtyLegacy !== 1 ? 's' : ''} en stock.`,
+          entity: 'product', entityId: item.product_id,
+          data: { product: item.product_name, quantity: newQtyLegacy },
+        });
       }
     }
   } catch (err: any) {
