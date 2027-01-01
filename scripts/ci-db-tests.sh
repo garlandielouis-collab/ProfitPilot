@@ -58,6 +58,11 @@ run_suite "payments" "pp_pay_ci" \
   "$ROOT/supabase/migrations/20261231000400_payment_integrity.sql" \
   "$ROOT/tests/accounting/test_payment_integrity.sql"
 
+run_suite "reconciliation" "pp_recon_ci" \
+  "$ROOT/tests/reconciliation/setup_recon_test.sql" \
+  "$ROOT/supabase/migrations/20261231000900_data_reconciliation.sql" \
+  "$ROOT/tests/reconciliation/test_reconciliation.sql"
+
 # Suite cycle VENTE : schÃ©ma stock + tables vente + noyaux stock/paiement/lifecycle
 run_sales_suite() {
   local name="sales"
