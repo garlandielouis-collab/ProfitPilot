@@ -41,6 +41,7 @@ import {
   type DashboardLevel, type DashboardModule,
 } from '../../lib/dashboardLevel';
 import { computeHealthScore, type HealthResult } from '../../lib/healthScore';
+import { SALE_STATUS_FILTER } from '../../lib/finance/metrics';
 import { getGoalProgress, type GoalProgress } from './goals';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -371,10 +372,12 @@ export async function getDashboardCore(input: DashboardRangeInput): Promise<Dash
 
     seesFinance
       ? supabase.from('sales').select(salesCols).eq('business_id', businessId).is('deleted_at', null)
+          .not('payment_status', 'in', SALE_STATUS_FILTER)
           .gte('sale_date', from).lte('sale_date', to)
       : Promise.resolve({ data: [] }),
     seesFinance
       ? supabase.from('sales').select(salesCols).eq('business_id', businessId).is('deleted_at', null)
+          .not('payment_status', 'in', SALE_STATUS_FILTER)
           .gte('sale_date', base.from).lte('sale_date', base.to)
       : Promise.resolve({ data: [] }),
 
@@ -461,7 +464,13 @@ export async function getDashboardCore(input: DashboardRangeInput): Promise<Dash
       revenue += v;
       revenueSales += 1;
     }
-    const cogs    = itemRows.reduce((s, r) => s + add(num(r.cost_price) * num(r.quantity), r.currency, `sale:${r.sale_id}`), 0);
+    // Le COGS et le classement produit ne comptent que les lignes des ventes
+    // reconnues (les requêtes items ne filtrent pas le statut de vente) :
+    // on restreint donc aux sale_id présents dans saleRows (déjà filtrées
+    // cancelled/refunded en amont).
+    const recognizedSaleIds = new Set(saleRows.map(s => s.id));
+    const recognizedItems = itemRows.filter(it => recognizedSaleIds.has(it.sale_id));
+    const cogs    = recognizedItems.reduce((s, r) => s + add(num(r.cost_price) * num(r.quantity), r.currency, `sale:${r.sale_id}`), 0);
     const spend   = expenseRows.reduce((s, r) => s + add(r.amount, r.currency, `expense:${r.id}`), 0);
     const cashIn  = saleRows.reduce((s, r) => s + add(r.paid_amount ?? r.total_amount, r.currency, `sale:${r.id}`), 0);
     const debt    = purchaseRows.reduce((s, r) => s + add(r.balance_due ?? 0, r.currency, `purchase:${r.id}`), 0);
@@ -533,9 +542,12 @@ export async function getDashboardCore(input: DashboardRangeInput): Promise<Dash
   };
 
   // ── Produits les plus vendus (§9) ─────────────────────────────────────────
+  // Même garde que le COGS : exclure les lignes des ventes annulées/remboursées.
+  const recognizedSaleIdsForProducts = new Set(sales.map(s => s.id));
   const byProduct = new Map<string, { name: string; units: number; revenue: number; cost: number }>();
   for (const it of items) {
     if (!it.product_id) continue;
+    if (!recognizedSaleIdsForProducts.has(it.sale_id)) continue;
     const entry = byProduct.get(it.product_id) ?? { name: it.product_name ?? '—', units: 0, revenue: 0, cost: 0 };
     entry.units   += num(it.quantity);
     // Ligne inconvertible : hors du CA ET du coût à la fois (même devise), la
@@ -726,11 +738,13 @@ export async function getDashboardModules(input: DashboardRangeInput): Promise<D
     wantsTeam
       ? supabase.from('sales').select('created_by, total_amount, currency')
           .eq('business_id', businessId).is('deleted_at', null)
+          .not('payment_status', 'in', SALE_STATUS_FILTER)
           .gte('sale_date', from).lte('sale_date', to)
       : Promise.resolve({ data: [] }),
     wantsTeam
       ? supabase.from('sales').select('created_by, total_amount, currency')
           .eq('business_id', businessId).is('deleted_at', null)
+          .not('payment_status', 'in', SALE_STATUS_FILTER)
           .gte('sale_date', base.from).lte('sale_date', base.to)
       : Promise.resolve({ data: [] }),
 

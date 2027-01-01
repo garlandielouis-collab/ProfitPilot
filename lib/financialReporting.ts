@@ -7,6 +7,7 @@
 import { getSupabaseServer } from './supabaseServerClient';
 import { getTransactionPosting, getAccountByCode } from './chartOfAccounts';
 import { isExchangeRateSet, makeToReport, type ToReport } from './currency';
+import { SALE_STATUS_FILTER } from './finance/metrics';
 
 // ===== TYPES =====
 
@@ -558,8 +559,10 @@ export async function generateBalanceSheet(
   // Simplifié: utiliser la somme des ventes moins les dépenses
   const { data: allSales } = await supabaseServer
     .from('sales')
-    .select('total_amount, currency')
+    .select('total_amount, currency, payment_status')
     .eq('business_id', businessId)
+    .is('deleted_at', null)
+    .not('payment_status', 'in', SALE_STATUS_FILTER)
     .lte('created_at', asOfDate);
 
   let cashFromSales = 0;
