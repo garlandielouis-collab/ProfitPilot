@@ -58,6 +58,40 @@ run_suite "payments" "pp_pay_ci" \
   "$ROOT/supabase/migrations/20261231000400_payment_integrity.sql" \
   "$ROOT/tests/accounting/test_payment_integrity.sql"
 
+# Suite cycle VENTE : schéma stock + tables vente + noyaux stock/paiement/lifecycle
+run_sales_suite() {
+  local name="sales"
+  local db="pp_sales_ci"
+  local log="$TMP/$name.log"
+  echo "==> Suite $name (base $db)"
+  psql_admin -q -c "DROP DATABASE IF EXISTS $db;"
+  psql_admin -q -c "CREATE DATABASE $db;"
+  local steps=(
+    "$ROOT/tests/db/bootstrap_supabase.sql"
+    "$ROOT/tests/stock/test_schema.sql"
+    "$ROOT/tests/stock/fix_trigger.sql"
+    "$ROOT/tests/sales/setup_sales_test.sql"
+    "$ROOT/supabase/migrations/20261229000000_stock_transactional_kernel.sql"
+    "$ROOT/supabase/migrations/20261231000400_payment_integrity.sql"
+    "$ROOT/supabase/migrations/20261231000700_sales_lifecycle_integrity.sql"
+  )
+  for step in "${steps[@]}"; do
+    if ! psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -v ON_ERROR_STOP=1 -q -f "$step" >"$TMP/$name.step.log" 2>&1; then
+      echo "  SETUP/MIGRATION FAIL $name -> $(basename "$step")"
+      tail -n 20 "$TMP/$name.step.log" | sed 's/^/    /'
+      FAILED=1; return
+    fi
+  done
+  psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -f "$ROOT/tests/sales/test_sales_integrity.sql" >"$log" 2>&1 || true
+  if grep -qE '\| FAIL \||^ERROR:' "$log"; then
+    echo "  TEST FAIL $name"; grep -E '\| FAIL \||^ERROR:' "$log" | head -n 20 | sed 's/^/    /'; FAILED=1
+  else
+    echo "  PASS $name"
+  fi
+  psql_admin -q -c "DROP DATABASE IF EXISTS $db;" >/dev/null 2>&1 || true
+}
+run_sales_suite
+
 if [[ "$FAILED" -ne 0 ]]; then
   echo "==> Des suites SQL ont échoué."
   exit 1

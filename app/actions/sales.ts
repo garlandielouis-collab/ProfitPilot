@@ -392,6 +392,29 @@ export async function createSaleAction(input: CreateSaleInput): Promise<ActionRe
     if (!isInvoiceNumberConflict(sErr)) break;
   }
 
+  // Conflit d'idempotence client_ref au niveau base (index unique
+  // uq_sales_business_client_ref) : une requête concurrente a déjà créé la
+  // vente. On retourne le résultat existant comme un rejeu réussi plutôt qu'une
+  // erreur — aucun doublon de vente, d'items ou de mouvements de stock.
+  if (sErr && (sErr as any)?.code === '23505' && data.client_ref) {
+    const { data: existingSale } = await sb
+      .from('sales')
+      .select('invoice_number, subtotal_amount, discount_amount, total_amount')
+      .eq('business_id', businessId)
+      .eq('metadata->>client_ref', data.client_ref)
+      .maybeSingle();
+
+    if (existingSale) {
+      return {
+        success: true,
+        invoiceNumber: existingSale.invoice_number,
+        subtotal: Number(existingSale.subtotal_amount ?? 0),
+        discountAmount: Number(existingSale.discount_amount ?? 0),
+        totalAmount: Number(existingSale.total_amount ?? 0),
+      };
+    }
+  }
+
   if (sErr) return { success: false, errors: [{ field: 'sale', message: sErr.message }] };
   const saleId = saleRow.id;
   void logActivity({ action: 'create', entity: 'sale', entityId: invoiceNumber, newValues: { invoice: invoiceNumber, total: totalAmount, customer: data.customer_name, payment: data.payment_method } });
