@@ -183,6 +183,45 @@ async function collectOnSale(
     return { settled: false, reason: 'already_settled' };
   }
 
+  // Idempotence AVANT toute écriture (correctif intégrité) : une réponse réseau
+  // perdue suivie d'une nouvelle tentative sur un acompte PARTIEL (la vente
+  // reste 'partial') doit retrouver le versement existant et retourner le solde
+  // courant SANS incrémenter paid_amount une 2e fois. La clé est aussi posée sur
+  // sale_payments.idempotency_key (index unique partiel en base).
+  if (clientRef) {
+    const { data: byKey } = await supabase
+      .from('sale_payments')
+      .select('id, amount, currency')
+      .eq('sale_id', saleId)
+      .eq('business_id', businessId)
+      .eq('idempotency_key', clientRef)
+      .maybeSingle();
+
+    let existing = byKey;
+    if (!existing) {
+      // Repli historique : les anciens versements portent la clé dans `notes`.
+      const { data: legacy } = await supabase
+        .from('sale_payments')
+        .select('id, amount, currency')
+        .eq('sale_id', saleId)
+        .eq('business_id', businessId)
+        .ilike('notes', `%client_ref:${clientRef}%`)
+        .gte('created_at', new Date(Date.now() - 10 * 60 * 1000).toISOString())
+        .maybeSingle();
+      existing = legacy;
+    }
+
+    if (existing) {
+      return {
+        settled: true,
+        amount: Number(existing.amount),
+        currency: (existing.currency ?? currency) as 'HTG' | 'USD',
+        balanceDue: round2(rest),
+        fullyPaid: rest < 0.01,
+      };
+    }
+  }
+
   const amount = requested === 'rest' ? rest : round2(requested);
   if (!(amount >= 0.01)) return { settled: false, reason: 'invalid_amount' };
   // Refus plutôt que plafond : encaisser moins que ce que le marchand a tapé
@@ -215,24 +254,6 @@ async function collectOnSale(
   if (claimErr) throw new Error(claimErr.message);
   if (!claimed?.length) return { settled: false, reason: 'changed' };
 
-  // 2. Idempotence côté serveur : si un clientRef a été transmis et qu'un
-  //    versement avec ce ref existe déjà pour cette vente (créé il y a moins
-  //    de 10 minutes), ne pas en créer un second. Le clientRef est stocké
-  //    dans notes pour traçabilité.
-  if (clientRef) {
-    const { data: existing } = await supabase
-      .from('sale_payments')
-      .select('id, amount, currency, payment_method, notes')
-      .eq('sale_id', saleId)
-      .eq('business_id', businessId)
-      .ilike('notes', `%client_ref:${clientRef}%`)
-      .gte('created_at', new Date(Date.now() - 10 * 60 * 1000).toISOString())
-      .maybeSingle();
-    if (existing) {
-      return { settled: true, amount, currency, balanceDue: 0, fullyPaid: true };
-    }
-  }
-
   // 2. Trace du versement. Son id est la clé d'idempotence de l'écriture.
   const { data: payment, error: pErr } = await supabase
     .from('sale_payments')
@@ -243,6 +264,7 @@ async function collectOnSale(
       currency,
       payment_method: paymentMethod,
       notes:          `${fullyPaid ? 'Solde de créance' : 'Acompte sur créance'} | client_ref:${clientRef ?? ''}`,
+      idempotency_key: clientRef ?? null,
       received_by:    userId,
     })
     .select('id')
