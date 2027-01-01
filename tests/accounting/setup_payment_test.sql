@@ -5,7 +5,7 @@
 -- ═══════════════════════════════════════════════════════════════════════════════
 
 CREATE TYPE public.currency_code AS ENUM ('HTG', 'USD');
-CREATE TYPE public.payment_method_type AS ENUM ('Cash', 'MonCash', 'Natcash', 'Card', 'Virement', 'Chèque', 'Crédit');
+CREATE TYPE public.payment_method_type AS ENUM ('Cash', 'MonCash', 'Natcash', 'Card', 'Virement', 'Cheque', 'Credit');
 CREATE TYPE public.payment_status_type AS ENUM ('pending','partial','paid','credit','overdue','cancelled','refunded');
 
 CREATE TABLE public.businesses (

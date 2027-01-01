@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# ═════════════════════════════════════════════════════════════════════════════
-# Tests PostgreSQL auto-contenus exécutés par la CI (postgres:17).
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# Tests PostgreSQL auto-contenus exÃ©cutÃ©s par la CI (postgres:17).
 #
 # Chaque suite construit sa propre base jetable minimale, applique SA migration
-# et son test. Aucune donnée de production, aucun accès distant.
+# et son test. Aucune donnÃ©e de production, aucun accÃ¨s distant.
 #
-# Les suites historiques complètes (replay des 91 migrations) sont validées par
+# Les suites historiques complÃ¨tes (replay des 91 migrations) sont validÃ©es par
 # scripts/replay-migrations.sh (outil de durcissement local) ; le snapshot
-# consolidé 20260526 présente des incompatibilités PG17 héritées en cours de
-# résolution, donc la CI bloque ici sur les contrats SQL actuellement verts.
-# ═════════════════════════════════════════════════════════════════════════════
+# consolidÃ© 20260526 prÃ©sente des incompatibilitÃ©s PG17 hÃ©ritÃ©es en cours de
+# rÃ©solution, donc la CI bloque ici sur les contrats SQL actuellement verts.
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 set -uo pipefail
 
 PGHOST="${PGHOST:-127.0.0.1}"
@@ -38,12 +38,12 @@ run_suite() {
     echo "  MIGRATION FAIL $name"; tail -n 20 "$TMP/$name.mig.log" | sed 's/^/    /'; FAILED=1; return
   fi
   psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -f "$testfile" >"$log" 2>&1 || true
-  if grep -qE '\| FAIL \||^ERROR:' "$log"; then
+  if grep -qE '\| FAIL \||ERROR:' "$log"; then
     echo "  TEST FAIL $name"; grep -E '\| FAIL \||^ERROR:' "$log" | head -n 20 | sed 's/^/    /'; FAILED=1
   else
     local summary
     summary="$(grep -E 'tests_reussis' -A1 "$log" | tail -n1 | tr -s ' ')"
-    echo "  PASS $name — $summary"
+    echo "  PASS $name â€” $summary"
   fi
   psql_admin -q -c "DROP DATABASE IF EXISTS $db;" >/dev/null 2>&1 || true
 }
@@ -58,7 +58,7 @@ run_suite "payments" "pp_pay_ci" \
   "$ROOT/supabase/migrations/20261231000400_payment_integrity.sql" \
   "$ROOT/tests/accounting/test_payment_integrity.sql"
 
-# Suite cycle VENTE : schéma stock + tables vente + noyaux stock/paiement/lifecycle
+# Suite cycle VENTE : schÃ©ma stock + tables vente + noyaux stock/paiement/lifecycle
 run_sales_suite() {
   local name="sales"
   local db="pp_sales_ci"
@@ -83,7 +83,7 @@ run_sales_suite() {
     fi
   done
   psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" -f "$ROOT/tests/sales/test_sales_integrity.sql" >"$log" 2>&1 || true
-  if grep -qE '\| FAIL \||^ERROR:' "$log"; then
+  if grep -qE '\| FAIL \||ERROR:' "$log"; then
     echo "  TEST FAIL $name"; grep -E '\| FAIL \||^ERROR:' "$log" | head -n 20 | sed 's/^/    /'; FAILED=1
   else
     echo "  PASS $name"
@@ -93,7 +93,7 @@ run_sales_suite() {
 run_sales_suite
 
 if [[ "$FAILED" -ne 0 ]]; then
-  echo "==> Des suites SQL ont échoué."
+  echo "==> Des suites SQL ont Ã©chouÃ©."
   exit 1
 fi
 echo "==> Toutes les suites SQL CI sont vertes."

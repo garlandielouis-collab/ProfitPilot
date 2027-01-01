@@ -1,4 +1,4 @@
-﻿-- ============================================================================
+-- ============================================================================
 -- TESTS SQL - SALES & RECEIVABLES INTEGRITY
 -- Cycle: vente -> paiement -> creance -> reglement -> annulation/remboursement
 -- Base jetable: profitpilot_sales_test
@@ -12,16 +12,16 @@
 
 \set ON_ERROR_STOP off
 
--- Reinitialisation du stock de reference (produit du harness stock).
+-- Reset stock de reference (produit du harness stock).
 UPDATE public.products SET stock_quantity = 100
  WHERE id = '51111111-1111-1111-1111-111111111111';
 UPDATE public.warehouse_stock SET quantity = 100
  WHERE warehouse_id = '31111111-1111-1111-1111-111111111111'
    AND product_id = '51111111-1111-1111-1111-111111111111';
 
-DELETE FROM public.sale_items WHERE sale_id LIKE 'a2000000-%';
-DELETE FROM public.sale_payments WHERE sale_id LIKE 'a2000000-%';
-DELETE FROM public.sales WHERE id LIKE 'a2000000-%';
+DELETE FROM public.sale_items WHERE sale_id::text LIKE 'a2000000-%';
+DELETE FROM public.sale_payments WHERE sale_id::text LIKE 'a2000000-%';
+DELETE FROM public.sales WHERE id::text LIKE 'a2000000-%';
 DELETE FROM public.inventory_movements WHERE reference_id::text LIKE 'a2000000-%';
 DELETE FROM public.stock_operations WHERE reference_id::text LIKE 'a2000000-%';
 
@@ -42,7 +42,7 @@ DECLARE
   SD UUID := 'a2000000-0000-0000-0000-000000000004';
   r RECORD; v_stock INT; v_paid NUMERIC; v_status TEXT; v_ret INT; v_pay INT;
 BEGIN
-  -- â”€â”€ Vente A : comptant 100 (2 unites) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  -- Vente A : comptant 100 (2 unites)
   INSERT INTO public.sales (id,business_id,warehouse_id,customer_name,invoice_number,
       total_amount,paid_amount,currency,payment_status,sale_date)
   VALUES (SA,B1,W1,'Client A','INV-A',100,0,'HTG','credit','2026-06-15');
@@ -53,29 +53,26 @@ BEGIN
   SELECT quantity INTO v_stock FROM public.warehouse_stock WHERE warehouse_id=W1 AND product_id=P1;
   INSERT INTO _sales_results VALUES (DEFAULT,'S01 vente A: stock debite 100->98', v_stock=98, 'stock='||v_stock);
 
-  -- Encaissement complet 100
   SELECT * INTO r FROM public.fn_record_sale_payment(B1,SA,100,'Cash','pay-A','CASH-A','Vente A',NULL);
   INSERT INTO _sales_results VALUES (DEFAULT,'S02 paiement comptant 100 -> paid',
     r.ok AND r.fully_paid AND r.paid_amount=100, 'paid='||r.paid_amount||' status='||r.payment_status);
 
-  -- Annulation + remboursement + retour stock
   SELECT * INTO r FROM public.fn_void_sale_with_stock(B1,SA,'Annulation A',NULL);
   SELECT quantity INTO v_stock FROM public.warehouse_stock WHERE warehouse_id=W1 AND product_id=P1;
   SELECT payment_status INTO v_status FROM public.sales WHERE id=SA;
-  INSERT INTO _sales_results VALUES (DEFAULT,'S03 void A: rembourse 100 + stock retourne 98->100 + refunded',
+  INSERT INTO _sales_results VALUES (DEFAULT,'S03 void A: rembourse 100 + stock 98->100 + refunded',
     r.ok AND r.refunded_total=100 AND r.stock_items_reversed=1 AND v_stock=100 AND v_status='refunded',
     'refund='||r.refunded_total||' items='||r.stock_items_reversed||' stock='||v_stock||' status='||v_status);
 
-  -- Double annulation idempotente : pas de second retour stock
   SELECT * INTO r FROM public.fn_void_sale_with_stock(B1,SA,'Retry',NULL);
   SELECT COUNT(*) INTO v_ret FROM public.inventory_movements
    WHERE reference_id=SA AND movement_type='return_in';
   SELECT quantity INTO v_stock FROM public.warehouse_stock WHERE warehouse_id=W1 AND product_id=P1;
-  INSERT INTO _sales_results VALUES (DEFAULT,'S04 double void A idempotent (1 seul retour, stock 100)',
+  INSERT INTO _sales_results VALUES (DEFAULT,'S04 double void A idempotent (1 retour, stock 100)',
     r.ok AND r.already_void=true AND v_ret=1 AND v_stock=100,
     'already='||r.already_void||' retours='||v_ret||' stock='||v_stock);
 
-  -- â”€â”€ Vente B : credit 1000, acompte 300, annulation rembourse l acompte â”€â”€â”€â”€
+  -- Vente B : credit 1000, acompte 300, annulation rembourse l acompte
   INSERT INTO public.sales (id,business_id,warehouse_id,customer_name,invoice_number,
       total_amount,paid_amount,currency,payment_status,sale_date)
   VALUES (SB,B1,W1,'Client B','INV-B',1000,0,'HTG','credit','2026-06-16');
@@ -96,7 +93,7 @@ BEGIN
     r.ok AND r.refunded_total=300 AND v_stock=100 AND v_paid=0 AND v_status='refunded' AND v_pay=0,
     'refund='||r.refunded_total||' stock='||v_stock||' paid='||v_paid||' openPay='||v_pay);
 
-  -- â”€â”€ Vente C : credit SANS paiement -> annulation cancelled (pas refunded) â”€
+  -- Vente C : credit SANS paiement -> annulation cancelled
   INSERT INTO public.sales (id,business_id,warehouse_id,customer_name,invoice_number,
       total_amount,paid_amount,currency,payment_status,sale_date)
   VALUES (SC,B1,W1,'Client C','INV-C',200,0,'HTG','credit','2026-06-17');
@@ -111,7 +108,7 @@ BEGIN
     r.ok AND r.refunded_total=0 AND v_status='cancelled' AND v_stock=100,
     'status='||v_status||' stock='||v_stock);
 
-  -- â”€â”€ Isolation multi-tenant : B1 ne peut pas annuler une vente de B2 â”€â”€â”€â”€â”€â”€â”€
+  -- Isolation multi-tenant
   INSERT INTO public.sales (id,business_id,warehouse_id,customer_name,invoice_number,
       total_amount,paid_amount,currency,payment_status,sale_date)
   VALUES (SD,B2,W3,'Client D','INV-D',500,0,'HTG','credit','2026-06-18');
@@ -121,7 +118,7 @@ BEGIN
   INSERT INTO _sales_results VALUES (DEFAULT,'S08 void cross-business refuse (not_found)',
     (NOT r.ok) AND r.refusal='not_found', 'refusal='||r.refusal);
 
-  -- â”€â”€ Idempotence client_ref : index unique (business, ref) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  -- Idempotence client_ref
   INSERT INTO public.sales (id,business_id,metadata) VALUES
     ('a2000000-0000-0000-0000-000000000010', B1, jsonb_build_object('client_ref','ref-xyz-001'));
   BEGIN
@@ -132,7 +129,6 @@ BEGIN
     INSERT INTO _sales_results VALUES (DEFAULT,'S09 double client_ref bloque par index unique', true, 'unique_violation');
   END;
 
-  -- Meme ref dans un AUTRE business : autorise (index par business)
   BEGIN
     INSERT INTO public.sales (id,business_id,metadata) VALUES
       ('a2000000-0000-0000-0000-000000000012', B2, jsonb_build_object('client_ref','ref-xyz-001'));
@@ -141,7 +137,7 @@ BEGIN
     INSERT INTO _sales_results VALUES (DEFAULT,'S10 meme ref autre business autorise', false, SQLERRM);
   END;
 
-  -- â”€â”€ CohÃ©rence stock finale : 3 ventes annulees -> 3 retours, stock 100 â”€â”€â”€â”€
+  -- Coherence stock finale
   SELECT COUNT(*) INTO v_ret FROM public.inventory_movements
    WHERE reference_id IN (SA,SB,SC) AND movement_type='return_in';
   SELECT quantity INTO v_stock FROM public.warehouse_stock WHERE warehouse_id=W1 AND product_id=P1;

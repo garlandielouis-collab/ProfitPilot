@@ -266,9 +266,9 @@ export async function deleteExpense(expenseId: string): Promise<ActionResult> {
 // ── markExpensePaid ───────────────────────────────────────────────────────────
 
 export async function markExpensePaid(expenseId: string): Promise<void> {
-  const { supabase, businessId } = await getBusinessContext();
+  const { supabase, businessId, userId } = await getBusinessContext();
 
-  // Read the amount before updating — the settlement entry needs it.
+  // Contexte de journalisation (devise, taux, libellé, méthode).
   const { data: expense } = await supabase
     .from('expenses')
     .select('amount, currency, payment_method, payment_status, description, exchange_rate')
@@ -276,25 +276,47 @@ export async function markExpensePaid(expenseId: string): Promise<void> {
     .eq('business_id', businessId)
     .maybeSingle();
 
-  const { error } = await supabase
-    .from('expenses')
-    .update({ payment_status: 'paid' })
-    .eq('id', expenseId)
-    .eq('business_id', businessId);
-  if (error) throw new Error(error.message);
+  // Cœur atomique + idempotent : verrouille la dépense, refuse un double
+  // règlement et retourne un settlement_id déterministe (même clé que le
+  // journal). Un rejeu réseau / double clic ne poste donc qu'un seul règlement.
+  const idempotencyKey = `expense-pay:${expenseId}`;
+  const { data: rpcRows, error: rpcErr } = await supabase.rpc('fn_pay_expense', {
+    p_business_id:     businessId,
+    p_expense_id:      expenseId,
+    p_method:          (expense?.payment_method as string | null) ?? 'Cash',
+    p_reference:       null,
+    p_idempotency_key: idempotencyKey,
+    p_actor:           userId,
+  });
+  if (rpcErr) throw new Error(rpcErr.message);
 
-  // Only a previously-unpaid expense carries a payable to extinguish. One booked
-  // as paid already credited cash at creation — posting again would double-count.
+  const result = (rpcRows as Array<{
+    ok: boolean; refusal?: string; amount: number; currency: 'HTG' | 'USD';
+    settlement_id: string; duplicate: boolean;
+  }> | null)?.[0];
+
+  // Déjà payé (rejeu) : le règlement et son écriture existent déjà.
+  if (!result?.ok) {
+    if (result?.refusal === 'already_paid') return;
+    throw new Error(result?.refusal ?? 'Le règlement de la dépense a échoué.');
+  }
+  if (result.duplicate) return;
+
+  // Une dépense créée comme payée avait déjà comptabilisé la trésorerie à la
+  // création (event 'created') : ne poster l'écriture de règlement que si elle
+  // était auparavant en attente/dette. Le RPC vient de la faire passer à paid ;
+  // on se fonde sur le statut LU AVANT la transition.
   const wasUnpaid = expense?.payment_status === 'credit' || expense?.payment_status === 'pending';
   if (expense && wasUnpaid) {
     await recordExpensePaymentEntry({
       expenseId,
-      amount:        Number(expense.amount),
+      amount:        Number(result.amount ?? expense.amount),
       date:          new Date().toISOString().split('T')[0],
-      currency:      (expense.currency ?? 'HTG') as 'HTG' | 'USD',
+      currency:      (result.currency ?? expense.currency ?? 'HTG') as 'HTG' | 'USD',
       paymentMethod: expense.payment_method ?? undefined,
       exchangeRate:  expense.currency === 'USD' ? Number(expense.exchange_rate ?? 1) : 1,
       label:         expense.description ?? undefined,
+      settlementId:  result.settlement_id,
     });
   }
 
