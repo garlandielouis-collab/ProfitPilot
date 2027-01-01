@@ -4,6 +4,7 @@ import { getBusinessContext } from '../../lib/serverAuth';
 import { makeToReport, type ReportFx } from '../../lib/currency';
 import { hasFeature } from '../../lib/entitlements';
 import { isAssetCategory } from '../../lib/accountingEngine';
+import { SALE_STATUS_FILTER } from '../../lib/finance/metrics';
 import type { IncomeStatementData } from '../../components/reports/IncomeStatement';
 import type { BalanceSheetData }     from '../../components/reports/BalanceSheet';
 import type { CashFlowData }         from '../../components/reports/CashFlowStatement';
@@ -212,6 +213,7 @@ export async function getReportsDataAction(
       .select('id, total_amount, sale_date, created_at, payment_method, payment_status, currency')
       .eq('business_id', businessId)
       .is('deleted_at', null)
+      .not('payment_status', 'in', SALE_STATUS_FILTER)
       .or(
         `and(sale_date.gte.${fromIso},sale_date.lte.${toIso}),` +
         `and(sale_date.is.null,created_at.gte.${fromIso},created_at.lt.${dayAfter(toIso)})`,
