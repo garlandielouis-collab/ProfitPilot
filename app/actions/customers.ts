@@ -244,6 +244,30 @@ export async function markCustomerCreditPaid(
     return { settled: false, reason: 'already_settled' };
   }
 
+  // Idempotence AVANT le verrouillage/écriture (correction intégrité) : un
+  // rejeu réseau avec le même clientRef retourne le paiement existant sans
+  // modifier la vente ni le crédit.
+  if (clientRef) {
+    const { data: existingBeforeClaim } = await supabase
+      .from('customer_transactions')
+      .select('id, amount, currency')
+      .eq('business_id', businessId)
+      .eq('customer_id', sale.customer_id)
+      .eq('reference_type', 'sale')
+      .eq('reference_id', saleId)
+      .eq('type', 'payment')
+      .ilike('description', `%client_ref:${clientRef}%`)
+      .gte('transaction_date', new Date(Date.now() - 10 * 60 * 1000).toISOString())
+      .maybeSingle();
+    if (existingBeforeClaim) {
+      return {
+        settled: true,
+        amount: Number(existingBeforeClaim.amount),
+        currency: (existingBeforeClaim.currency ?? currency) as 'HTG' | 'USD',
+      };
+    }
+  }
+
   // Verrou AVANT toute écriture : la vente ne passe à « payée » que si elle est
   // encore exactement dans l'état lu ci-dessus. Un UPDATE conditionnel est une
   // seule instruction SQL : un 2e clic, ou un acompte arrivé entre-temps, ne
@@ -261,26 +285,6 @@ export async function markCustomerCreditPaid(
   const { data: claimed, error: claimErr } = await claim.select('id');
   if (claimErr) throw new Error(claimErr.message);
   if (!claimed?.length) return { settled: false, reason: 'changed' };
-
-  // Idempotence côté serveur : si un clientRef a été transmis et qu'une
-  // transaction de paiement avec ce ref existe déjà pour cette vente
-  // (créée il y a moins de 10 minutes), ne pas en créer une seconde.
-  if (clientRef) {
-    const { data: existing } = await supabase
-      .from('customer_transactions')
-      .select('id, amount, currency')
-      .eq('business_id', businessId)
-      .eq('customer_id', sale.customer_id)
-      .eq('reference_type', 'sale')
-      .eq('reference_id', saleId)
-      .eq('type', 'payment')
-      .ilike('description', `%client_ref:${clientRef}%`)
-      .gte('transaction_date', new Date(Date.now() - 10 * 60 * 1000).toISOString())
-      .maybeSingle();
-    if (existing) {
-      return { settled: true, amount: Number(existing.amount), currency: (existing.currency ?? currency) as 'HTG' | 'USD' };
-    }
-  }
 
   const { data: payment, error: insertErr } = await supabase
     .from('customer_transactions')
