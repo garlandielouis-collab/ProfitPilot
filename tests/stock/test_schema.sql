@@ -53,6 +53,8 @@ CREATE TABLE public.products (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   business_id UUID NOT NULL REFERENCES public.businesses(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
+  sku TEXT,
+  category TEXT,
   purchase_price NUMERIC DEFAULT 0,
   sale_price NUMERIC DEFAULT 0,
   stock_quantity INTEGER DEFAULT 0 CHECK (stock_quantity >= 0),
