@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect } from 'react';
+import Link from 'next/link';
 import { supabase } from '../../lib/supabaseClient';
 import {
   getInventory,
@@ -361,6 +362,13 @@ export function InventoryClient({
             <p className="mt-1 text-sm text-slate-500">Swiv stock, mouvman ak alèt pwodui ou yo.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/inventory/movements"
+              className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition"
+            >
+              <History size={15} />
+              Mouvements
+            </Link>
             <button
               type="button"
               onClick={exportCsv}
