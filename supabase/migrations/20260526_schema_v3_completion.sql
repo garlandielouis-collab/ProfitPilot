@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS employees (
   updated_at            TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
   deleted_at            TIMESTAMPTZ,
 
-  UNIQUE (business_id, employee_number) NULLS NOT DISTINCT
+  UNIQUE NULLS NOT DISTINCT (business_id, employee_number)
 );
 COMMENT ON TABLE employees IS 'Dossier RH complet. Lié à business_members pour les accès auth. Gère contrat, salaire et paie.';
 

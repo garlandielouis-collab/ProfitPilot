@@ -517,8 +517,8 @@ CREATE TABLE IF NOT EXISTS products (
   created_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
   updated_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
   deleted_at        TIMESTAMPTZ,
-  UNIQUE (business_id, sku) NULLS NOT DISTINCT,
-  UNIQUE (business_id, barcode) NULLS NOT DISTINCT
+  UNIQUE NULLS NOT DISTINCT (business_id, sku),
+  UNIQUE NULLS NOT DISTINCT (business_id, barcode)
 );
 COMMENT ON TABLE products IS 'Product / SKU catalog. Stock is tracked per warehouse in warehouse_stock.';
 CREATE INDEX idx_products_biz      ON products(business_id);
@@ -553,7 +553,7 @@ CREATE TABLE IF NOT EXISTS warehouse_stock (
   quantity        INTEGER NOT NULL DEFAULT 0,
   reserved_qty    INTEGER NOT NULL DEFAULT 0,   -- reserved for pending orders
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (warehouse_id, product_id, variant_id) NULLS NOT DISTINCT
+  UNIQUE NULLS NOT DISTINCT (warehouse_id, product_id, variant_id)
 );
 CREATE INDEX idx_wstock_biz     ON warehouse_stock(business_id);
 CREATE INDEX idx_wstock_product ON warehouse_stock(product_id);
@@ -1319,8 +1319,8 @@ CREATE TABLE IF NOT EXISTS plans (
   price_htg           NUMERIC(20,4) NOT NULL DEFAULT 0,
   price_usd           NUMERIC(20,4) NOT NULL DEFAULT 0,
   billing_cycle       TEXT    NOT NULL DEFAULT 'monthly',   -- monthly, annually
-  max_users           INTEGER NOT NULL DEFAULT 1,
-  max_products        INTEGER NOT NULL DEFAULT 100,
+  max_users           INTEGER DEFAULT 1,                       -- NULL = illimité (plan Expert)
+  max_products        INTEGER DEFAULT 100,                    -- NULL = illimité
   max_sales_per_month INTEGER,                  -- NULL = unlimited
   features            JSONB   NOT NULL DEFAULT '[]',
   is_active           BOOLEAN NOT NULL DEFAULT true,
@@ -1532,28 +1532,38 @@ WHERE p.deleted_at IS NULL
   AND p.track_inventory = true;
 
 -- Monthly P&L aggregated
+-- Correction compatibilité PostgreSQL 17 : la corrélation à s.sale_date dans
+-- les sous-requêtes de dépenses référençait une colonne non groupée. On agrège
+-- d'abord les ventes et les dépenses par mois (CTE), puis on joint.
 CREATE OR REPLACE VIEW v_monthly_pnl AS
+WITH sales_m AS (
+  SELECT
+    s.business_id,
+    DATE_TRUNC('month', s.sale_date) AS period_month,
+    COALESCE(SUM(s.total_amount) FILTER (WHERE s.payment_status != 'cancelled'), 0) AS revenue
+  FROM sales s
+  WHERE s.deleted_at IS NULL
+  GROUP BY s.business_id, DATE_TRUNC('month', s.sale_date)
+),
+expenses_m AS (
+  SELECT
+    e.business_id,
+    DATE_TRUNC('month', e.expense_date::TIMESTAMPTZ) AS period_month,
+    SUM(e.amount) AS expenses
+  FROM expenses e
+  WHERE e.deleted_at IS NULL
+  GROUP BY e.business_id, DATE_TRUNC('month', e.expense_date::TIMESTAMPTZ)
+)
 SELECT
-  s.business_id,
-  DATE_TRUNC('month', s.sale_date) AS period_month,
-  COALESCE(SUM(s.total_amount) FILTER (WHERE s.payment_status != 'cancelled'), 0) AS revenue,
-  COALESCE((
-    SELECT SUM(e.amount)
-    FROM expenses e
-    WHERE e.business_id = s.business_id
-      AND DATE_TRUNC('month', e.expense_date::TIMESTAMPTZ) = DATE_TRUNC('month', s.sale_date::TIMESTAMPTZ)
-      AND e.deleted_at IS NULL
-  ), 0) AS expenses,
-  COALESCE(SUM(s.total_amount) FILTER (WHERE s.payment_status != 'cancelled'), 0)
-    - COALESCE((
-        SELECT SUM(e.amount) FROM expenses e
-        WHERE e.business_id = s.business_id
-          AND DATE_TRUNC('month', e.expense_date::TIMESTAMPTZ) = DATE_TRUNC('month', s.sale_date::TIMESTAMPTZ)
-          AND e.deleted_at IS NULL
-      ), 0) AS net_profit
-FROM sales s
-WHERE s.deleted_at IS NULL
-GROUP BY s.business_id, DATE_TRUNC('month', s.sale_date);
+  sm.business_id,
+  sm.period_month,
+  sm.revenue,
+  COALESCE(em.expenses, 0) AS expenses,
+  sm.revenue - COALESCE(em.expenses, 0) AS net_profit
+FROM sales_m sm
+LEFT JOIN expenses_m em
+  ON em.business_id = sm.business_id
+ AND em.period_month = sm.period_month;
 
 
 -- ─────────────────────────────────────────────────────────────────────────────

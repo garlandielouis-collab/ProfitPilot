@@ -13,10 +13,25 @@
 -- ══════════════════════════════════════════════════════════════════════════════
 
 
+-- Compatibilité replay PostgreSQL 17 / base vierge : ce type était référencé
+-- plus bas (fn_detect_anomalies) mais absent du jeu de migrations. Création
+-- idempotente pour rendre le fichier auto-suffisant.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'notif_priority_type') THEN
+    CREATE TYPE public.notif_priority_type AS ENUM ('low', 'normal', 'high', 'urgent');
+  END IF;
+END $$;
+
 -- ─────────────────────────────────────────────────────────────────────────────
 -- § 1. PLAN COMPTABLE GÉNÉRAL HAÏTI — SEEDER COMPLET
 -- Appeler après création d'un business: SELECT fn_seed_chart_of_accounts(id)
 -- ─────────────────────────────────────────────────────────────────────────────
+
+-- Compatibilité replay PG17 : une version antérieure (complete_schema_v2 /
+-- schema_v3_completion) peut définir cette fonction avec des noms de paramètres
+-- différents ; CREATE OR REPLACE refuse alors de renommer les paramètres.
+DROP FUNCTION IF EXISTS public.fn_seed_chart_of_accounts(UUID);
 
 CREATE OR REPLACE FUNCTION fn_seed_chart_of_accounts(p_biz UUID)
 RETURNS VOID LANGUAGE plpgsql AS $$
@@ -1031,33 +1046,54 @@ $$;
 -- ─────────────────────────────────────────────────────────────────────────────
 
 -- Vue: P&L mensuel agrégé
+-- Compatibilité PostgreSQL 17 : les sous-requêtes corrélées référençaient
+-- s.sale_date sans qu'elle soit groupée ; agrégations mensuelles en CTE.
+-- L'ancienne vue complete_schema_v2 exposait period_month/revenue :
+-- CREATE OR REPLACE VIEW interdit de renommer les colonnes, on remplace.
+DROP VIEW IF EXISTS public.v_monthly_pnl;
 CREATE OR REPLACE VIEW v_monthly_pnl AS
+WITH sales_m AS (
+  SELECT
+    s.business_id,
+    DATE_TRUNC('month', s.sale_date)::DATE AS month,
+    COALESCE(SUM(s.total_amount)
+      FILTER (WHERE s.payment_status != 'cancelled'
+                AND s.deleted_at IS NULL), 0) AS gross_revenue,
+    COUNT(DISTINCT s.id)
+      FILTER (WHERE s.deleted_at IS NULL) AS nb_sales
+  FROM sales s
+  WHERE s.deleted_at IS NULL
+  GROUP BY s.business_id, DATE_TRUNC('month', s.sale_date)
+),
+cogs_m AS (
+  SELECT
+    ss.business_id,
+    DATE_TRUNC('month', ss.sale_date)::DATE AS month,
+    SUM(si.cost_price * si.quantity) AS cogs
+  FROM sale_items si
+  JOIN sales ss ON ss.id = si.sale_id
+  WHERE ss.deleted_at IS NULL
+  GROUP BY ss.business_id, DATE_TRUNC('month', ss.sale_date)
+),
+expenses_m AS (
+  SELECT
+    e.business_id,
+    DATE_TRUNC('month', e.expense_date)::DATE AS month,
+    SUM(e.amount) AS total_expenses
+  FROM expenses e
+  WHERE e.deleted_at IS NULL
+  GROUP BY e.business_id, DATE_TRUNC('month', e.expense_date)
+)
 SELECT
-  s.business_id,
-  DATE_TRUNC('month', s.sale_date)::DATE          AS month,
-  COALESCE(SUM(s.total_amount)
-    FILTER (WHERE s.payment_status != 'cancelled'
-              AND s.deleted_at IS NULL), 0)         AS gross_revenue,
-  COALESCE((
-    SELECT SUM(si.cost_price * si.quantity)
-    FROM sale_items si
-    JOIN sales ss ON ss.id = si.sale_id
-    WHERE ss.business_id = s.business_id
-      AND DATE_TRUNC('month', ss.sale_date) = DATE_TRUNC('month', s.sale_date)
-      AND ss.deleted_at IS NULL
-  ), 0)                                             AS cogs,
-  COALESCE((
-    SELECT SUM(e.amount)
-    FROM expenses e
-    WHERE e.business_id = s.business_id
-      AND DATE_TRUNC('month', e.expense_date) = DATE_TRUNC('month', s.sale_date)
-      AND e.deleted_at IS NULL
-  ), 0)                                             AS total_expenses,
-  COUNT(DISTINCT s.id)
-    FILTER (WHERE s.deleted_at IS NULL)             AS nb_sales
-FROM sales s
-WHERE s.deleted_at IS NULL
-GROUP BY s.business_id, DATE_TRUNC('month', s.sale_date);
+  sm.business_id,
+  sm.month,
+  sm.gross_revenue,
+  COALESCE(cm.cogs, 0)            AS cogs,
+  COALESCE(em.total_expenses, 0)  AS total_expenses,
+  sm.nb_sales
+FROM sales_m sm
+LEFT JOIN cogs_m cm     ON cm.business_id = sm.business_id AND cm.month = sm.month
+LEFT JOIN expenses_m em ON em.business_id = sm.business_id AND em.month = sm.month;
 
 -- Vue: Top produits par marge brute
 CREATE OR REPLACE VIEW v_top_products_margin AS

@@ -1,0 +1,57 @@
+name: Database Tests
+
+# Validation PostgreSQL 17 des contrats SQL livrés (fonctions financières et
+# paiements) sur des bases jetables, SANS donnée de production.
+#
+# Le replay complet des 91 migrations historiques reste disponible en local via
+# scripts/replay-migrations.sh (durcissement du snapshot consolidé 20260526 en
+# cours) ; les suites CI ci-dessous sont auto-contenues et bloquent sur erreur.
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'tests/db/**'
+      - 'tests/finance/**'
+      - 'tests/accounting/**'
+      - 'scripts/ci-db-tests.sh'
+      - '.github/workflows/db-migrations.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'tests/db/**'
+      - 'tests/finance/**'
+      - 'tests/accounting/**'
+
+jobs:
+  sql-contracts:
+    name: SQL contracts (PostgreSQL 17)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
+      - name: Run disposable SQL contract suites
+        run: bash scripts/ci-db-tests.sh
