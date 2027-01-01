@@ -7,7 +7,7 @@ import { PlanLimitError, getActivePlanKey } from '../../lib/entitlements';
 import { productAllowance } from '../../lib/quotas';
 import { getPlanLabel } from '../../lib/plans';
 import { SIGNUP_PRODUCT_SLOTS } from '../../lib/referral';
-import { attempt, type ActionResult } from '../../lib/actionResult';
+import { attempt, UserFacingError, type ActionResult } from '../../lib/actionResult';
 
 // Frais annexes (Diagnostic 4). Ils sont exprimés dans la MÊME devise que
 // `purchase_price` — sinon le coût complet ne veut rien dire.
@@ -196,16 +196,57 @@ async function assertProductSlotAvailable(supabase: any, businessId: string): Pr
   );
 }
 
+/**
+ * Les erreurs levées par fn_set_product_stock_absolute() portent des messages
+ * métier français contrôlés (RAISE). On les transmet tels quels au marchand,
+ * mais on masque toute fuite de schéma Postgres/PostgREST.
+ */
+function stockRpcUserMessage(raw: unknown): string {
+  const first = (raw instanceof Error ? raw.message : String(raw ?? ''))
+    .split('\n')[0]
+    .replace(/^ERROR:\s*/i, '')
+    .trim();
+  if (first && !/PGRST\d+|relation "|column "|constraint "|violates |does not exist|SQLSTATE|PL\/pgSQL/i.test(first)) {
+    return first;
+  }
+  return 'La mise à jour du stock a échoué. Vérifiez la quantité et réessayez.';
+}
+
 export async function updateProductAction(id: string, payload: ProductPayload): Promise<ActionResult> {
   return attempt(async () => {
-  const { supabase, businessId } = await getBusinessContext();
+  const { supabase, businessId, userId } = await getBusinessContext();
 
+  // ── 1. Stock : valeur ABSOLUE routée via le noyau transactionnel ──────────
+  // Le delta (cible - quantité verrouillée) est calculé atomiquement en SQL,
+  // jamais dans le serveur Node. En cas d'erreur stock, on s'arrête AVANT de
+  // toucher aux métadonnées : aucune fiche produit partiellement modifiée.
+  const targetStock = Math.floor(Number(payload.stock_quantity));
+  if (Number.isFinite(targetStock) && targetStock >= 0) {
+    const { data: stockData, error: stockErr } = await supabase.rpc(
+      'fn_set_product_stock_absolute',
+      {
+        p_business_id: businessId,
+        p_product_id: id,
+        p_target_quantity: targetStock,
+        p_notes: 'Mise à jour fiche produit — quantité absolue',
+        p_created_by: userId,
+      },
+    );
+
+    if (stockErr) throw new UserFacingError(stockRpcUserMessage(stockErr.message));
+
+    const stockRow = (stockData as Array<{ ok?: boolean; error_message?: string }> | null)?.[0];
+    if (!stockRow || stockRow.ok !== true) {
+      throw new UserFacingError(stockRow?.error_message || 'La mise à jour du stock a échoué.');
+    }
+  }
+
+  // ── 2. Métadonnées produit (SANS stock_quantity : géré par le noyau) ──────
   const fields: any = {
     name:           payload.name.trim(),
     category:       payload.category?.trim() || null,
     purchase_price: payload.purchase_price,
     sale_price:     payload.sale_price,
-    stock_quantity: payload.stock_quantity,
   };
   if (payload.image_url !== undefined) fields.image_url = payload.image_url;
   Object.assign(fields, costFields(payload));
@@ -219,6 +260,7 @@ export async function updateProductAction(id: string, payload: ProductPayload): 
   if (error) throw new Error(error.message);
   void logActivity({ action: 'update', entity: 'product', entityId: id, newValues: { name: payload.name, sale_price: payload.sale_price, stock_quantity: payload.stock_quantity } });
   revalidatePath('/products');
+  revalidatePath('/inventory');
   });
 }
 
