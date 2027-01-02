@@ -870,7 +870,9 @@ export function ExpensesPage() {
                       {filtered.map((exp, i) => {
                         const cat = catOf(exp.category);
                         const sts = STATUS_CFG[exp.payment_status] ?? STATUS_CFG['Payé'];
-                        const settled = exp.payment_status === 'Payé' || exp.payment_status === 'paid';
+                        // Le modèle client traduit déjà les statuts serveur en
+                        // libellés FR : 'Payé' | 'En attente' | 'Dette'.
+                        const settled = exp.payment_status === 'Payé';
                         return (
                           <tr key={exp.id}
                             className={`group border-b border-white/5 transition-colors hover:bg-slate-50 ${i === filtered.length - 1 ? 'border-b-0' : ''}`}>
