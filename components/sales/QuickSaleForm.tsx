@@ -246,6 +246,9 @@ export function QuickSaleForm({ onSaved }: { onSaved?: () => void }) {
       // L'effet se produit AILLEURS : une vente à crédit crée une créance sur
       // un écran que le marchand ne regarde pas. La pastille l'y attend (§3.7).
       if (isCredit) flagAttention('receivables');
+      // Prévient les écrans déjà montés (créances, historique ventes, dashboard)
+      // de recharger : la feuille globale ne se contente plus de se fermer.
+      window.dispatchEvent(new Event('pp:sale-saved'));
       setConfirmed(true);
       const soldIn = SALE_CURRENCY;
       setFlying({ amount: result.totalAmount, currency: soldIn });

@@ -141,6 +141,14 @@ export function useDashboard({
 
   useEffect(() => { void load(); }, [load]);
 
+  // Vente enregistrée depuis la feuille globale ou rejouée après coupure :
+  // les KPI / trésorerie du dashboard se rafraîchissent sans rechargement.
+  useEffect(() => {
+    const onSaleSaved = () => setTick((n) => n + 1);
+    window.addEventListener('pp:sale-saved', onSaleSaved);
+    return () => window.removeEventListener('pp:sale-saved', onSaleSaved);
+  }, []);
+
   return {
     range, setRange,
     compare, setCompare,
