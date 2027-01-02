@@ -106,11 +106,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             Sous `AppOnly` : il rejoue les ventes du MARCHAND, et n'a donc rien
             à faire sur la vitrine que visite son client. */}
         <AppOnly>
-          <OfflineSalesSync />
-          {/* Rejeu des paiements clients saisis hors connexion (Customer Payment Recovery).
-              Sous `AppOnly` : il rejoue les paiements du MARCHAND, et n'a donc rien
-              à faire sur la vitrine que visite son client. */}
-          <OfflinePaymentSync />
+          {/* Une seule pile pour les deux files hors-ligne : chacune se rend en
+              `null` si elle est vide, et elles ne se recouvrent plus. La pile
+              passe AU-DESSUS de la barre de navigation mobile flottante
+              (bottom-28 ≈ barre 72 px + FAB surélevé), et se replace en bas à
+              droite/centre sur grand écran où la barre mobile est absente. */}
+          <div className="pointer-events-none fixed inset-x-3 bottom-28 z-[55] mx-auto flex max-w-md flex-col gap-2 lg:bottom-4 lg:left-1/2 lg:right-auto lg:w-[min(28rem,calc(100vw-2rem))] lg:-translate-x-1/2">
+            <OfflineSalesSync />
+            {/* Rejeu des paiements clients saisis hors connexion (Customer Payment Recovery).
+                Sous `AppOnly` : il rejoue les paiements du MARCHAND, et n'a donc rien
+                à faire sur la vitrine que visite son client. */}
+            <OfflinePaymentSync />
+          </div>
         </AppOnly>
         {/* Le carré rouge, version développeur (masterclass §2) — Maj + G.
             Jamais chez un marchand : la condition retire le composant du

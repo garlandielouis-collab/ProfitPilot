@@ -10,6 +10,7 @@ import {
   type ProductPayload,
 } from '../actions/products';
 import { unwrap, screenMessage } from '../../lib/actionResult';
+import { useCreateFromNewParam } from '../../lib/useCreateFromNewParam';
 import { supabase } from '../../lib/supabaseClient';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -351,7 +352,7 @@ function ProductModal({
         initial={{ scale: 0.95, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 20 }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <h2 className="text-lg font-semibold text-slate-800">
               {isEdit ? 'Modifye Pwodui' : 'Nouvo Pwodui'}
@@ -365,7 +366,7 @@ function ProductModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6">
+        <form onSubmit={handleSubmit} className="max-h-[calc(92vh-4rem)] overflow-y-auto p-4 sm:p-6">
           {error && (
             <div className="mb-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600 flex items-center gap-2">
               <AlertTriangle size={14} />
@@ -373,10 +374,11 @@ function ProductModal({
             </div>
           )}
 
-          {/* Photo + fields layout */}
-          <div className="flex gap-5">
+          {/* Photo + fields layout — empilé sur petit écran (une colonne de
+              144 px écrasait les champs sur 360 px) */}
+          <div className="flex flex-col gap-4 sm:flex-row sm:gap-5">
             {/* Left: image */}
-            <div className="w-36 shrink-0">
+            <div className="w-full sm:w-36 sm:shrink-0">
               <label className="block text-sm font-medium text-slate-700 mb-2">Foto Pwodui</label>
               <ImageUploadZone
                 currentUrl={form.image_url ?? null}
@@ -715,20 +717,24 @@ function ProductCard({
 
         {/* Hover actions overlay — masqué seulement là où le survol existe :
             au doigt, Modifier / Supprimer doivent rester visibles. */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent [@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-end justify-end p-3 gap-2">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent [@media(hover:hover)]:opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-end justify-end gap-1.5 p-2">
           <button
+            type="button"
+            aria-label="Modifye pwodui"
             onClick={e => { e.stopPropagation(); onEdit(); }}
-            className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow hover:bg-slate-50 hover:text-primary transition"
+            className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg bg-white px-2 text-xs font-semibold text-slate-800 shadow hover:bg-slate-50 hover:text-primary transition sm:px-3"
           >
-            <Edit2 size={12} className="inline mr-1" />
-            Modifye
+            <Edit2 size={15} className="sm:mr-1" />
+            <span className="hidden sm:inline">Modifye</span>
           </button>
           <button
+            type="button"
+            aria-label="Efase pwodui"
             onClick={e => { e.stopPropagation(); onDelete(); }}
-            className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-600 shadow hover:bg-red-50 transition"
+            className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg bg-white px-2 text-xs font-semibold text-red-600 shadow hover:bg-red-50 transition sm:px-3"
           >
-            <Trash2 size={12} className="inline mr-1" />
-            Efase
+            <Trash2 size={15} className="sm:mr-1" />
+            <span className="hidden sm:inline">Efase</span>
           </button>
         </div>
       </div>
@@ -888,6 +894,9 @@ export function ProductsClient({
 
   function openAdd()            { setEditProduct(null); setShowModal(true); }
   function openEdit(p: Product) { setEditProduct(p);    setShowModal(true); }
+
+  // CTA dashboard « Ajouter un produit » (/products?new=1).
+  useCreateFromNewParam(openAdd);
 
   async function handleDelete() {
     if (!deleteTarget) return;

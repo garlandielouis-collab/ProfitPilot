@@ -103,7 +103,7 @@ export function OfflinePaymentSync() {
   if (pending === 0) return null;
 
   return (
-    <div className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 shadow-lg">
+    <div className="pointer-events-auto relative flex w-full flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 shadow-lg">
       <div className="flex items-center gap-3">
         <CloudOff className="h-4 w-4 shrink-0 text-amber-600" />
         <p className="text-sm text-amber-800">

@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useCreateFromNewParam } from '../lib/useCreateFromNewParam';
 import { ProtectedRoute } from './ProtectedRoute';
 import { supabase } from '../lib/supabaseClient';
-import { upsertExpense, deleteExpense, getExpenses } from '../app/actions/expenses';
+import { upsertExpense, deleteExpense, getExpenses, markExpensePaid } from '../app/actions/expenses';
 import { Button, FirstRun, NoResult, closestMatch } from './ds';
 // Les modes de paiement étaient annoncés par 💵 💳 📱 — trois dessins faits par
 // le téléphone, jamais les mêmes d'un appareil à l'autre, et illisibles en
@@ -190,10 +191,10 @@ function ExpenseModal({
   const sel   = `${input} appearance-none pr-10`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg overflow-hidden rounded-surface border border-[var(--color-border)] bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm sm:items-center">
+      <div className="my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-surface border border-[var(--color-border)] bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-4 sm:px-6 sm:py-5">
           <div>
             <p className="text-xs uppercase tracking-[0.28em] text-[var(--color-muted)]">
               {record ? 'Modifye' : 'Nouvo dépense'}
@@ -212,7 +213,7 @@ function ExpenseModal({
           </button>
         </div>
 
-        <form onSubmit={submit} className="space-y-4 p-6">
+        <form onSubmit={submit} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
           {/* Description */}
           {field('Deskripsyon *',
             <input value={form.description} onChange={e => set('description', e.target.value)}
@@ -317,8 +318,8 @@ function ExpenseModal({
             </div>
           )}
 
-          {/* Status + Method + Date */}
-          <div className="grid grid-cols-3 gap-3">
+          {/* Status + Method + Date — empilé sur mobile, 3 colonnes dès sm */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {field('Estati',
               <div className="relative">
                 <select value={form.payment_status} onChange={e => set('payment_status', e.target.value as PayStatus)} className={sel}>
@@ -489,6 +490,9 @@ export function ExpensesPage() {
     setShowModal(true);
   }
 
+  // CTA dashboard « Ajouter une dépense » (/expenses?new=1) : ouvre le formulaire.
+  useCreateFromNewParam(openAdd);
+
   function openEdit(rec: ExpenseRecord) {
     setEditRecord(rec);
     setShowModal(true);
@@ -500,6 +504,18 @@ export function ExpensesPage() {
       setDeleteTarget(null);
       await loadAll();
     } catch (e: any) { alert(screenMessage(e, 'La dépense n’a pas pu être supprimée.')); }
+  }
+
+  // Une dépense enregistrée comme « Dette » ou « En attente » doit pouvoir être
+  // réglée depuis cet écran : sinon le marchand doit deviner d'aller dans
+  // /dettes. L'action serveur est idempotente (clé déterministe + RPC).
+  async function handleSettle(rec: ExpenseRecord) {
+    try {
+      await markExpensePaid(rec.id);
+      await loadAll();
+    } catch (e: any) {
+      alert(screenMessage(e, 'Le règlement de la dépense a échoué.'));
+    }
   }
 
   // ── Filtered list ────────────────────────────────────────────────────────────
@@ -854,6 +870,9 @@ export function ExpensesPage() {
                       {filtered.map((exp, i) => {
                         const cat = catOf(exp.category);
                         const sts = STATUS_CFG[exp.payment_status] ?? STATUS_CFG['Payé'];
+                        // Le modèle client traduit déjà les statuts serveur en
+                        // libellés FR : 'Payé' | 'En attente' | 'Dette'.
+                        const settled = exp.payment_status === 'Payé';
                         return (
                           <tr key={exp.id}
                             className={`group border-b border-white/5 transition-colors hover:bg-slate-50 ${i === filtered.length - 1 ? 'border-b-0' : ''}`}>
@@ -914,6 +933,16 @@ export function ExpensesPage() {
                             {/* Actions — au survol sur écran à souris, toujours visibles au doigt */}
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-1 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100">
+                                {!settled && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSettle(exp)}
+                                    title="Marquer cette dépense comme réglée"
+                                    className="mr-1 inline-flex min-h-touch items-center rounded-xl bg-emerald-600/10 px-3 py-2 text-note font-bold text-emerald-700 transition hover:bg-emerald-600/20 dark:text-emerald-400"
+                                  >
+                                    Régler
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => openEdit(exp)}
                                   title="Modifye"

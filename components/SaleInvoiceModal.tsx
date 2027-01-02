@@ -105,7 +105,7 @@ export function SaleInvoiceModal({ data, onClose, businessName: rawBusinessName 
       <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-surface bg-white shadow-2xl">
 
         {/* Modal header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-[28px] border-b border-slate-100 bg-white px-6 py-4">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 rounded-t-[28px] border-b border-slate-100 bg-white px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <h2 className="text-lg font-semibold text-anthracite">{t({ fr: 'Facture', ht: 'Fakti' })}</h2>
             <p className="text-sm text-slate-500">{invoiceNumber}</p>
@@ -125,7 +125,7 @@ export function SaleInvoiceModal({ data, onClose, businessName: rawBusinessName 
         </div>
 
         {/* Invoice content — this div is cloned into the print window */}
-        <div ref={printRef} className="p-8">
+        <div ref={printRef} className="p-4 sm:p-8">
 
           {/* Header */}
           <div className="header flex items-start justify-between">
@@ -145,7 +145,7 @@ export function SaleInvoiceModal({ data, onClose, businessName: rawBusinessName 
           <hr className="my-6 border-slate-200" />
 
           {/* Parties */}
-          <div className="grid grid-cols-2 gap-8 mb-8">
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:mb-8 sm:grid-cols-2 sm:gap-8">
             <div>
               <p className="text-note uppercase tracking-[0.15em] text-slate-400 mb-2">{t({ fr: 'Émetteur', ht: 'Emétè' })}</p>
               <p className="text-base font-bold text-anthracite">{bizName}</p>
@@ -158,8 +158,9 @@ export function SaleInvoiceModal({ data, onClose, businessName: rawBusinessName 
             </div>
           </div>
 
-          {/* Items table */}
-          <table className="w-full border-collapse text-sm mb-6">
+          {/* Items table — défilement horizontal sur petit écran */}
+          <div className="mb-6 overflow-x-auto">
+          <table className="w-full min-w-[420px] border-collapse text-sm">
             <thead>
               <tr className="bg-info-sub">
                 <th className="px-3 py-2.5 text-left text-note uppercase tracking-widest text-primary font-semibold">{t({ fr: 'Produit', ht: 'Pwodui' })}</th>
@@ -179,9 +180,10 @@ export function SaleInvoiceModal({ data, onClose, businessName: rawBusinessName 
               ))}
             </tbody>
           </table>
+          </div>
 
           {/* Totals */}
-          <div className="ml-auto w-72">
+          <div className="ml-auto w-full max-w-[18rem] sm:w-72">
             <table className="w-full text-sm">
               <tbody>
                 <tr>
@@ -209,6 +211,16 @@ export function SaleInvoiceModal({ data, onClose, businessName: rawBusinessName 
               {isCredit ? t({ fr: 'À crédit', ht: 'A kredi' }) : paymentMethod}
             </span>
           </div>
+
+          {/* La vente à crédit termine sur une action : aller encaisser. */}
+          {isCredit && (
+            <a
+              href="/creances"
+              className="mt-4 flex min-h-touch items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-white transition hover:bg-primary-h"
+            >
+              {t({ fr: 'Voir la créance et encaisser', ht: 'Wè kreyans la epi resevwa lajan' })} →
+            </a>
+          )}
 
           {/* Footer */}
           <div className="mt-10 border-t border-slate-100 pt-4 text-center text-note text-slate-400">

@@ -15,6 +15,8 @@ import { logActivity } from '../../lib/activityLog';
 import { recordSalePaymentEntry } from '../../lib/accounting/posting';
 import { markCustomerCreditPaid } from './customers';
 import { attempt, unwrap, UserFacingError, type ActionResult } from '../../lib/actionResult';
+import { makeToReport } from '../../lib/currency';
+import { summarizeReceivableTotals } from '../../lib/finance/receivableTotals';
 
 export type ReceivableStatus = 'open' | 'due_soon' | 'overdue' | 'critical' | 'paid';
 
@@ -43,6 +45,8 @@ export type ReceivablesSummary = {
   dueSoonCount: number;
   overdueCount: number;
   currency: string;
+  /** Créances en autre devise exclues du total faute de taux de change. */
+  unconvertedCount: number;
 };
 
 function mapRow(row: any): Receivable {
@@ -69,7 +73,8 @@ function mapRow(row: any): Receivable {
 export async function listReceivables(): Promise<ActionResult<ReceivablesSummary>> {
   return attempt(async () => {
   await assertFeature('receivables');
-  const { supabase, businessId, defaultCurrency } = await getBusinessContext();
+  const ctx = await getBusinessContext();
+  const { supabase, businessId, defaultCurrency } = ctx;
 
   const { data, error } = await supabase
     .from('v_receivables')
@@ -85,15 +90,20 @@ export async function listReceivables(): Promise<ActionResult<ReceivablesSummary
   };
   items.sort((a, b) => rank[a.status] - rank[b.status] || b.daysOverdue - a.daysOverdue);
 
-  const overdue = items.filter((r) => r.status === 'overdue' || r.status === 'critical');
+  // Totaux convertis dans la devise du commerce : une créance USD n'est pas
+  // additionnée brute à des créances HTG. Une ligne non convertible est exclue
+  // ET comptée, et l'UI affiche un total incomplet (jamais un faux total).
+  const totals = summarizeReceivableTotals(items, makeToReport(ctx));
+  const overdueCount = items.filter((r) => r.status === 'overdue' || r.status === 'critical').length;
 
   return {
     items,
-    totalOutstanding: items.reduce((s, r) => s + r.balanceDue, 0),
-    totalOverdue:     overdue.reduce((s, r) => s + r.balanceDue, 0),
+    totalOutstanding: totals.totalOutstanding,
+    totalOverdue:     totals.totalOverdue,
     dueSoonCount:     items.filter((r) => r.status === 'due_soon').length,
-    overdueCount:     overdue.length,
+    overdueCount,
     currency:         defaultCurrency,
+    unconvertedCount: totals.unconvertedCount,
   };
   });
 }
