@@ -71,6 +71,28 @@ const SUCCESS: Scale = {
   800: '#08573D', 900: '#063F2D', 950: '#032418',
 };
 
+// Lime — accents sur fond sombre (pastilles, boutons, courbes) — bible §4.1
+const LIME: Scale = {
+  DEFAULT: '#D6F25C',
+  50: '#FDFFDB', 100: '#FCFFA9', 200: '#FBFF80', 300: '#F9FF66',
+  400: '#D6F25C', 500: '#D6F25C', 600: '#B8D93E', 700: '#9AC032',
+  800: '#7CA728', 900: '#5E8B1E', 950: '#3F460F',
+};
+
+// Chart colors — séries claires (desktop) et vifs (mise en avant) — bible §4.1
+const CHART_LIGHT: Scale = {
+  DEFAULT: '#A8D5BA',
+  1: '#A8D5BA', 2: '#A9C4E8', 3: '#F4C3A1', 4: '#EADCB0',
+};
+const CHART_VIVID: Scale = {
+  DEFAULT: '#3FAE66',
+  1: '#3FAE66', 2: '#4F86D9', 3: '#E8925A', 4: '#C9A440',
+};
+const CHART_MOBILE: Scale = {
+  DEFAULT: '#1E6B45',
+  1: '#1E6B45', 2: '#F5A524', 3: '#3B82C4', 4: '#A9D8B8',
+};
+
 // L'émeraude de marque garde son 500 : c'est l'accent des 10 %.
 const BRAND: Scale = {
   DEFAULT: '#50C878',
@@ -174,10 +196,8 @@ export const themeColors = {
   // L'émeraude assombrie, pour les rares surfaces où le texte doit rester
   // blanc (une pastille sur photo, un graphique imprimé) — 5,3:1.
   'accent-strong': '#1F7A47',
-  'accent-sub': '#EAF7EF',   // fond de pastille d'accent, et FOND DU BOUTON
-                             // SECONDAIRE : la paire du §21 se fait par la
-                             // luminosité d'une seule teinte, pas par une
-                             // bordure fantôme illisible au soleil.
+  'emerald-tint': '#E3F6EA',   // fond de l'élément de menu actif, pastille « succès » (bible §4.1)
+  'accent-sub': '#E3F6EA',   // fond du bouton secondaire — paire du §21 par luminosité
 
   // ── Couleurs système — réservées ───────────────────────────
   // success ≠ émeraude de marque : la confirmation ne doit pas se confondre
@@ -191,11 +211,11 @@ export const themeColors = {
   // #DC2626 était le rouge vif de Tailwind : posé à côté de l'émeraude, la
   // frontière grésille. Contraste avec le blanc : 5,9:1 (AA).
   danger:       '#B23A2F',   // erreur · créance en retard · trésorerie en baisse
-  'danger-sub': '#FBEEEC',
+  'danger-sub': '#FBE6E3',   // ruptures, impayés, badges de notification (bible §4.1)
   warning:      '#B45309',   // échéance proche — jamais une alerte
-  'warning-sub':'#FDF3E4',
+  'warning-sub':'#FDF0DF',   // retards, alertes moyennes (bible §4.1)
   info:         '#1D4ED8',   // information neutre, non actionnable
-  'info-sub':   '#EAF0FD',
+  'info-sub':   '#E4EBFB',   // informations, catégorie Boutique (bible §4.1)
 
   // ── 60 % — Neutres ─────────────────────────────────────────
   white:        '#FFFFFF',
@@ -205,10 +225,10 @@ export const themeColors = {
   // justement pour un voile (« la couleur d'accent assombrie et translucide »).
   black:        '#001F3F',
   anthracite:   '#1B2836',
-  background:   '#FFFFFF',
-  surface:      '#F6F8FA',   // fond de carte
+  background:   '#F5F7F4',
+  surface:      '#FFFFFF',   // Cartes blanches (bible §4.1)
   surface2:     '#EDF1F5',   // fond enfoncé / champ
-  border:       '#D9E0E8',
+  border:       '#DCE3EA',   // Contours de boutons secondaires et champs (bible §4.1)
   // Jamais de noir pur, jamais un gris de framework (masterclass §15). Les trois
   // gris du texte sont TEINTÉS MARINE : même teinte que #001F3F (210°), la
   // saturation et la luminosité seules changent. Un gris neutre de Tailwind ne
@@ -220,7 +240,7 @@ export const themeColors = {
   // luminosité vient du vérificateur. Ratios sur blanc : 12,4 · 7,0 · 4,8.
   text:         '#2A3846',   // hsl(210 25% 22%) — le texte principal
   text2:        '#47596B',   // hsl(210 20% 35%) — libellés, texte secondaire
-  muted:        '#607383',   // hsl(210 16% 45%) — mentions ; jamais un montant
+  muted:        '#5B6B7C',   // mentions ; jamais un montant (bible §4.1)
   'nav-active': '#EAF1F8',
 
   // ── Neutres — mode sombre ──────────────────────────────────
@@ -236,6 +256,7 @@ export const themeColors = {
   // Voir `outOfPaletteScales` plus haut : les classes déjà écrites
   // (bg-amber-100, text-purple-700, bg-pink-500…) retombent sur la palette.
   ...outOfPaletteScales(),
+  'lime': '#D6F25C',   // lime — accents sur fond sombre (bible §4.1)
 };
 
 // Teintes des séries de graphiques. Les données sont grises ; SEULE la période
@@ -250,3 +271,7 @@ export const chartColors = {
   grid:    '#EDF1F5',
   tick:    '#607383',
 };
+
+export const chartColorsLight = CHART_LIGHT;
+export const chartColorsVivid = CHART_VIVID;
+export const chartColorsMobile = CHART_MOBILE;

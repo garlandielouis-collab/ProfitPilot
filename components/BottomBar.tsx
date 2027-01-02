@@ -25,7 +25,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { BOTTOM_BAR, MORE_SECTIONS, type Entry } from './nav';
+import { ALL_ENTRIES, BOTTOM_BAR, MORE, MORE_SECTIONS, type Entry } from './nav';
 import { useLanguage } from './LanguageWrapper';
 import { cn } from '../lib/utils';
 import { clearAttention, hasAttention, subscribeAttention } from '../lib/pendingAttention';
@@ -108,16 +108,17 @@ export function BottomBar({ onNewSale }: { onNewSale: () => void }) {
   const typing = useTyping();
   const receivablesDot = useReceivablesDot(pathname);
 
-  const [home, sales, receivables, more] = BOTTOM_BAR;
+  const [home, sales] = BOTTOM_BAR;
+  const products = ALL_ENTRIES.find((entry) => entry.href === '/products');
+  if (!products) return null;
 
   return (
     <nav
       aria-label={t({ fr: 'Navigation principale', ht: 'Navigasyon prensipal' })}
       aria-hidden={typing || undefined}
       className={cn(
-        'fixed inset-x-0 bottom-0 z-50 lg:hidden',
-        'border-t border-border bg-white/95 backdrop-blur',
-        'dark:border-dark-border dark:bg-dark-surface/95',
+        'fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md rounded-pill bg-white/95 shadow-pop backdrop-blur lg:hidden',
+        'dark:bg-dark-surface/95',
         // Elle descend, elle ne disparaît pas : le mouvement dit où elle est
         // partie, et donc qu'elle va revenir.
         'transition-transform duration-move ease-pp',
@@ -125,7 +126,7 @@ export function BottomBar({ onNewSale }: { onNewSale: () => void }) {
       )}
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
-      <div className="mx-auto flex max-w-md items-stretch justify-around px-2">
+      <div className="flex h-[72px] items-center justify-around px-2">
         <Tab entry={home}        active={isActive(home, pathname)} />
         <Tab entry={sales}       active={isActive(sales, pathname)} />
 
@@ -134,19 +135,16 @@ export function BottomBar({ onNewSale }: { onNewSale: () => void }) {
         <button
           type="button"
           onClick={onNewSale}
-          className="pressable flex w-touch flex-col items-center justify-center pt-2"
+          className="pressable -mt-7 flex w-touch flex-col items-center justify-center"
           aria-label={t({ fr: 'Enregistrer une vente', ht: 'Anrejistre yon vant' })}
         >
-          <span className="flex h-13 w-13 items-center justify-center rounded-pill bg-accent text-accent-ink shadow-card">
+          <span className="flex h-14 w-14 items-center justify-center rounded-pill bg-accent text-accent-ink shadow-pop ring-4 ring-background dark:ring-dark-bg">
             <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
-          </span>
-          <span className="mt-1 text-note font-bold text-primary dark:text-dark-text">
-            {t({ fr: 'Vente', ht: 'Vant' })}
           </span>
         </button>
 
-        <Tab entry={receivables} active={isActive(receivables, pathname)} dot={receivablesDot} />
-        <Tab entry={more}        active={isActive(more, pathname)} />
+        <Tab entry={products} active={isActive(products, pathname)} />
+        <Tab entry={MORE} active={isActive(MORE, pathname)} dot={receivablesDot} />
       </div>
     </nav>
   );
@@ -162,8 +160,10 @@ function Tab({ entry, active, dot = false }: { entry: Entry; active: boolean; do
       aria-current={active ? 'page' : undefined}
       className={cn(
         // 44 px de large, 72 px de haut : la cible dépasse largement le dessin.
-        'pressable flex min-h-nav w-touch flex-col items-center justify-center gap-1',
-        active ? 'text-primary dark:text-accent' : 'text-muted dark:text-dark-muted',
+        'pressable flex h-14 w-16 flex-col items-center justify-center gap-1 rounded-pill',
+        active
+          ? 'bg-accent-sub text-primary dark:bg-white/10 dark:text-accent'
+          : 'text-muted dark:text-dark-muted',
       )}
     >
       {/* La sélection se marque par le contraste et la graisse, pas par une
@@ -176,7 +176,7 @@ function Tab({ entry, active, dot = false }: { entry: Entry; active: boolean; do
             chose est simplement nouveau (§4.2). */}
         {dot && (
           <span
-            className="absolute -right-1 -top-0.5 h-2 w-2 rounded-pill bg-accent ring-2 ring-white dark:ring-dark-surface"
+            className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-pill bg-danger ring-2 ring-white dark:ring-dark-surface"
             aria-hidden
           />
         )}

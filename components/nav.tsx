@@ -19,7 +19,7 @@
 import {
   Activity, BarChart3, Bell, Boxes, Building2, ClipboardList, Code2, CreditCard, Database,
   FileText, FolderOpen, Gift, HandCoins, Home, Landmark, Layers, Lock, MessageSquare,
-  MoreHorizontal, Package, Palette, Plus,
+  Grid2X2, Package, Palette, Plus,
   Receipt, Rocket, Settings, ShieldCheck, ShoppingBag, ShoppingCart, Sparkles, Store,
   TrendingUp, Truck, UserCog, Users, Wallet,
   type LucideIcon,
@@ -64,7 +64,7 @@ export const MORE: Entry = {
   href: '/plus',
   label: { fr: 'Plus', ht: 'Plis' },
   hint:  { fr: 'Tout le reste, organisé', ht: 'Tout rès la, byen ranje' },
-  icon: MoreHorizontal,
+  icon: Grid2X2,
 };
 
 /** Les quatre liens de la barre. La cinquième cible — « + Vente » — est une

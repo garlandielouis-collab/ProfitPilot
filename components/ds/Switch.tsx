@@ -71,14 +71,14 @@ export function Switch({
       <span
         aria-hidden
         className={cn(
-          'relative h-6 w-11 flex-shrink-0 rounded-pill transition-colors duration-press ease-pp',
+          'relative h-6.5 w-11 flex-shrink-0 rounded-pill transition-colors duration-press ease-pp',
           'peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2',
-          checked ? 'bg-primary dark:bg-accent' : 'bg-border dark:bg-dark-border',
+          checked ? 'bg-accent dark:bg-accent' : 'bg-border dark:bg-dark-border',
         )}
       >
         <span
           className={cn(
-            'absolute top-1 h-4 w-4 rounded-pill bg-white shadow-card',
+            'absolute top-1 h-5 w-5 rounded-full bg-white shadow-card',
             'transition-transform duration-press ease-pp',
             checked ? 'translate-x-6' : 'translate-x-1',
           )}

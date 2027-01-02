@@ -31,8 +31,8 @@
      l'application — étaient restées sur les gris neutres de Tailwind. Un gris
      neutre posé à côté du marine tire vers le violet ; c'est précisément ce que
      le §15 interdit. Les valeurs sont celles de theme.config.ts, à l'unité. */
-  --color-bg:       #FFFFFF;
-  --color-surface:  #F6F8FA;
+  --color-bg:       #F5F7F4;
+  --color-surface:  #F3F6F9;
   --color-surface2: #EDF1F5;
   --color-border:   #D9E0E8;
   --color-text:     #2A3846;   /* 12,4:1 sur blanc */
@@ -42,8 +42,12 @@
   /* ── Deux ombres, la recette du §24 ──
      Couleur = la marque assombrie (0,31,63), jamais du noir pur ; X = 0 ;
      blur = 2 × Y ; spread légèrement négatif pour que l'ombre ne bave pas. */
-  --shadow-card: 0 4px 8px -2px rgba(0,31,63,0.10);
+  --shadow-card: 0 12px 32px rgba(0,31,63,0.07);            /* carte desktop (bible §4.6) */
+  --shadow-card-mobile: 0 1px 2px rgba(20,45,30,0.05), 0 10px 26px rgba(20,45,30,0.06); /* carte mobile (bible §4.6) */
+  --shadow-card-mobile-bordered: 0 1px 2px rgba(20,45,30,0.05), 0 10px 26px rgba(20,45,30,0.06); /* + contour 1px */
   --shadow-pop:  0 8px 16px -4px rgba(0,31,63,0.18), 0 2px 4px -1px rgba(0,31,63,0.08);
+  --shadow-panel: 0 30px 70px rgba(0,31,63,0.24);           /* panneau flottant (bible §4.6) */
+  --shadow-featured-dark: 0 14px 30px rgba(11,35,64,0.22); /* carte vedette sombre (bible §4.6) */
   /* Alias hérités — les écrans écrits avant l'audit tombent sur les deux tokens */
   --shadow-card-hover: var(--shadow-pop);
 
@@ -234,11 +238,46 @@ a, button, [role='button'] { -webkit-tap-highlight-color: transparent; }
   transform-origin: 50% 0;
   transition: transform var(--dur-move) var(--ease-pp),
               border-radius var(--dur-move) var(--ease-pp);
+  background:
+    radial-gradient(1000px 700px at 4% 0%, #DDEEE3, transparent 62%),
+    radial-gradient(900px 760px at 100% 100%, #FAF4E4, transparent 60%),
+    #F5F7F4;
 }
 body[data-sheet='open'] #pp-app {
   transform: scale(0.94) translateY(10px);
   border-radius: 16px;
   overflow: hidden;
+}
+
+#pp-app main .bg-background {
+  background-color: transparent !important;
+}
+
+#pp-app main > [class*="min-h-screen"][class*="bg-"] {
+  background-color: transparent !important;
+}
+
+.dark #pp-app {
+  background:
+    radial-gradient(1000px 700px at 4% 0%, rgba(11,127,84,.12), transparent 62%),
+    radial-gradient(900px 760px at 100% 100%, rgba(180,83,9,.08), transparent 60%),
+    #0E1822;
+}
+
+/* Fond dégradé mobile : rayons plus petits pour l'écran étroit (bible §4.1) */
+@media (max-width: 767px) {
+  #pp-app {
+    background:
+      radial-gradient(440px 380px at 4% 0%, #DDEEE3, transparent 62%),
+      radial-gradient(420px 440px at 100% 100%, #FAF4E4, transparent 60%),
+      #F5F7F4;
+  }
+  .dark #pp-app {
+    background:
+      radial-gradient(440px 380px at 4% 0%, rgba(11,127,84,.12), transparent 62%),
+      radial-gradient(420px 440px at 100% 100%, rgba(180,83,9,.08), transparent 60%),
+      #0E1822;
+  }
 }
 
 /* Squelette de chargement — au-dela d'une seconde d'attente */
