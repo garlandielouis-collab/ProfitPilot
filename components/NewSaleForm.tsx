@@ -17,6 +17,7 @@ import {
 import { useLanguage } from './LanguageWrapper';
 import { PaymentPicker, type PaymentKey } from './ds';
 import { unwrap } from '../lib/actionResult';
+import { flagAttention } from '../lib/pendingAttention';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -378,6 +379,12 @@ export function NewSaleForm({ onSaleComplete }: { onSaleComplete?: () => void })
         .order('name');
       if (freshProds) setProducts(freshProds as ProductOption[]);
 
+      // Une vente à crédit depuis le formulaire complet crée aussi une créance
+      // à encaisser : même pastille que la vente rapide, et même événement de
+      // rafraîchissement pour les écrans déjà montés.
+      if (isCredit) flagAttention('receivables');
+      window.dispatchEvent(new Event('pp:sale-saved'));
+
       onSaleComplete?.();
     } catch (e) {
       setError((e as Error).message ?? t({ fr: 'Erreur lors de la vente.', ht: 'Erè pandan vant la.' }));
@@ -488,18 +495,19 @@ export function NewSaleForm({ onSaleComplete }: { onSaleComplete?: () => void })
                     <div className="flex items-start justify-between gap-2">
                       <p className="flex-1 truncate text-xs font-semibold text-anthracite">{item.product.name}</p>
                       <button type="button" onClick={() => removeFromCart(item.product.id)}
-                        className="shrink-0 rounded p-0.5 text-red-400 hover:bg-red-50 transition">
-                        <Trash2 size={13} />
+                        aria-label="Retirer du panier"
+                        className="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg p-1 text-red-400 hover:bg-red-50 transition">
+                        <Trash2 size={16} />
                       </button>
                     </div>
                     <div className="flex items-center gap-2">
                       <button type="button" onClick={() => updateQty(item.product.id, item.quantity - 1)}
-                        className="h-6 w-6 rounded border border-slate-200 text-xs font-bold hover:bg-slate-100">−</button>
+                        className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 text-sm font-bold hover:bg-slate-100">−</button>
                       <input type="number" value={item.quantity} min={1} max={item.product.stock_quantity}
                         onChange={e => updateQty(item.product.id, Number(e.target.value))}
                         className="w-12 rounded border border-slate-200 bg-white py-0.5 text-center text-xs outline-none focus:border-primary" />
                       <button type="button" onClick={() => updateQty(item.product.id, item.quantity + 1)}
-                        className="h-6 w-6 rounded border border-slate-200 text-xs font-bold hover:bg-slate-100">+</button>
+                        className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 text-sm font-bold hover:bg-slate-100">+</button>
                       <p className="ml-auto text-xs font-bold text-primary">
                         {fmtDisplay(displayUnitPrice(item.product) * item.quantity)}
                       </p>

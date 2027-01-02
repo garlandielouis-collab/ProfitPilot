@@ -239,6 +239,15 @@ export default function SalesPage() {
 
   const handleSaleComplete = () => setHistoryKey((k) => k + 1);
 
+  // Une vente créée depuis la feuille globale (QuickSaleForm) ou rejouée de la
+  // file hors-ligne émet `pp:sale-saved` : elle doit rafraîchir KPI et historique
+  // exactement comme une vente du formulaire intégré.
+  useEffect(() => {
+    const onSaleSaved = () => setHistoryKey((k) => k + 1);
+    window.addEventListener('pp:sale-saved', onSaleSaved);
+    return () => window.removeEventListener('pp:sale-saved', onSaleSaved);
+  }, []);
+
   const now = new Date().toLocaleString('fr-FR', { month: 'long', year: 'numeric' });
 
   return (
@@ -312,14 +321,16 @@ export default function SalesPage() {
                   type="button"
                   onClick={() => setActiveTab(id)}
                   className={cn(
-                    'flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                    'flex flex-1 items-center justify-center gap-1.5 rounded-xl px-1.5 py-2.5 text-sm font-medium transition sm:gap-2 sm:px-3',
                     active
                       ? 'bg-primary text-white shadow-sm'
                       : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50',
                   )}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span className="hidden sm:inline">{t(TAB_LABELS[id] ?? { fr: label, ht: label })}</span>
+                  {/* Sur très petit écran, le libellé court suffit : l'icône
+                      disparaît pour laisser toute la place au texte. */}
+                  <Icon className="h-4 w-4 shrink-0 max-sm:hidden" />
+                  <span className="text-[11px] leading-tight sm:text-sm">{t(TAB_LABELS[id] ?? { fr: label, ht: label })}</span>
                 </button>
               );
             })}

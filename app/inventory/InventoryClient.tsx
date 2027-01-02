@@ -120,12 +120,12 @@ function AdjustModal({ product, onClose, onSaved }: AdjustModalProps) {
     >
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <motion.div
-        className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl"
+        className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col rounded-2xl bg-white shadow-2xl"
         initial={{ scale: 0.95, y: 20 }}
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.95, y: 20 }}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6">
           <div>
             <h2 className="text-lg font-semibold text-slate-800">Ajiste Stock</h2>
             <p className="text-sm text-slate-500 truncate max-w-xs">{product.name}</p>
@@ -135,7 +135,7 @@ function AdjustModal({ product, onClose, onSaved }: AdjustModalProps) {
           </button>
         </div>
 
-        <div className="p-6 space-y-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
           {error && (
             <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-600 flex items-center gap-2">
               <AlertTriangle size={14} />
@@ -459,10 +459,10 @@ export function InventoryClient({
         </motion.div>
 
         {/* Tabs */}
-        <div className="flex gap-1 rounded-xl bg-slate-100 p-1 w-fit">
+        <div className="flex max-w-full gap-1 overflow-x-auto scrollbar-none rounded-xl bg-slate-100 p-1">
           <button
             onClick={() => setTab('stock')}
-            className={`flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-medium transition ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition sm:px-5 ${
               tab === 'stock' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -471,7 +471,7 @@ export function InventoryClient({
           </button>
           <button
             onClick={() => setTab('history')}
-            className={`flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-medium transition ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition sm:px-5 ${
               tab === 'history' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -480,7 +480,7 @@ export function InventoryClient({
           </button>
           <button
             onClick={() => setTab('transfers')}
-            className={`flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-medium transition ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition sm:px-5 ${
               tab === 'transfers' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >

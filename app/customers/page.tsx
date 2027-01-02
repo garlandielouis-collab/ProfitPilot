@@ -14,6 +14,7 @@ import { EntityDocuments } from '../../components/documents/EntityDocuments';
 // l'étoile ⭐ et le trombone 📋 étaient dessinés par le téléphone, pas par nous.
 import { CalendarDays, CheckCircle2, FileText, Hash, Mail, Phone, Star } from 'lucide-react';
 import { unwrap, screenMessage } from '../../lib/actionResult';
+import { useCreateFromNewParam } from '../../lib/useCreateFromNewParam';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -305,6 +306,12 @@ function ClientsCRMInner() {
   // filters
   const [search,       setSearch]       = useState('');
   const [filter,       setFilter]       = useState<'all' | 'vip' | 'debtor'>('all');
+
+  // CTA dashboard « Ajouter un client » (/customers?new=1) : ouvre le formulaire.
+  useCreateFromNewParam(() => {
+    setEditClient(null);
+    setShowModal(true);
+  });
 
   // print ref
   const printRef = useRef<HTMLDivElement>(null);
@@ -827,18 +834,18 @@ function ClientsCRMInner() {
                   <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
                 </button>
                 <button onClick={() => { setEditClient(selected); setShowModal(true); }} title={t({ fr: 'Modifier', ht: 'Modifye' })}
-                  className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-[var(--color-muted)] transition hover:bg-slate-100">
-                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                  className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-[var(--color-muted)] transition hover:bg-slate-100">
+                  <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                 </button>
                 <button onClick={() => setDeleteTarget(selected)} title={t({ fr: 'Supprimer', ht: 'Efase' })}
-                  className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-[var(--color-muted)] transition hover:bg-red-500/15 hover:text-red-400">
+                  className="inline-flex min-h-touch min-w-touch items-center justify-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-[var(--color-muted)] transition hover:bg-red-500/15 hover:text-red-400">
                   <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                 </button>
               </div>
             </div>
 
             {/* Detail content */}
-            <div className="flex-1 space-y-6 px-6 py-6">
+            <div className="flex-1 space-y-6 px-4 py-5 sm:px-6 sm:py-6">
 
               {/* ── Profile ── */}
               <section className="rounded-surface border border-[var(--color-border)] bg-[var(--color-surface)] p-5 backdrop-blur-xl">
@@ -897,8 +904,8 @@ function ClientsCRMInner() {
                   </div>
                   <div className="space-y-2">
                     {openCredits.map(cc => (
-                      <div key={cc.id} className="flex items-center justify-between rounded-2xl bg-[var(--color-surface)] px-4 py-3">
-                        <div>
+                      <div key={cc.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--color-surface)] px-4 py-3">
+                        <div className="min-w-0">
                           <p className="font-mono text-xs text-[var(--color-muted)]">{cc.invoice_number ?? '—'}</p>
                           <p className="text-note text-[var(--color-muted)]">{new Date(cc.created_at).toLocaleDateString('fr-FR')} · {daysSince(cc.created_at)} {t({ fr: 'jours', ht: 'jou' })}</p>
                         </div>
@@ -912,7 +919,7 @@ function ClientsCRMInner() {
                             )}
                           </div>
                           <button onClick={() => handlePayCredit(cc.id)} disabled={busyCredit.has(cc.id)}
-                            className="rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-accent-ink transition hover:bg-accent-h disabled:opacity-50">
+                            className="inline-flex min-h-touch shrink-0 items-center rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-ink transition hover:bg-accent-h disabled:opacity-50">
                             {busyCredit.has(cc.id) ? '…' : t({ fr: 'Encaisser', ht: 'Touche' })}
                           </button>
                         </div>

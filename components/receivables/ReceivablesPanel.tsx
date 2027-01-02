@@ -100,6 +100,15 @@ export function ReceivablesPanel() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // Une vente (surtout à crédit) créée depuis la feuille de vente globale
+  // émet `pp:sale-saved`. Sans cet écouteur, le total et la liste de /creances
+  // restaient périmés jusqu'à un rechargement manuel.
+  useEffect(() => {
+    const onSaleSaved = () => { void load(); };
+    window.addEventListener('pp:sale-saved', onSaleSaved);
+    return () => window.removeEventListener('pp:sale-saved', onSaleSaved);
+  }, [load]);
+
   const items = useMemo(() => {
     if (!data) return [];
     if (filter === 'late') return data.items.filter((r) => r.status === 'overdue' || r.status === 'critical');
@@ -169,6 +178,13 @@ export function ReceivablesPanel() {
         {data.totalOverdue > 0 && (
           <p className="mt-2 text-body text-danger">
             dont <Money value={data.totalOverdue} currency={data.currency} size="body" tone="down" className="font-bold" /> en retard
+          </p>
+        )}
+        {data.unconvertedCount > 0 && (
+          <p className="mt-2 rounded-control bg-warning/10 px-3 py-2 text-note font-medium leading-4 text-warning">
+            {data.unconvertedCount} créance{data.unconvertedCount > 1 ? 's' : ''} dans une autre devise
+            non convertie{data.unconvertedCount > 1 ? 's' : ''} : renseignez le taux de change dans
+            Paramètres pour un total complet.
           </p>
         )}
       </div>

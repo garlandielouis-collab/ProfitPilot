@@ -149,6 +149,10 @@ export async function POST(req: NextRequest) {
       user_id:     userId,
       role,
       is_active:   true,
+      // Un membre retiré porte encore deleted_at ; sans le réinitialiser,
+      // l'invitation réacceptée le laissait invisible de getBusinessContext
+      // (qui lui créait alors un nouveau commerce vide).
+      deleted_at:  null,
     }, { onConflict: 'business_id,user_id' });
 
   if (memberErr) return NextResponse.json({ error: memberErr.message }, { status: 500 });

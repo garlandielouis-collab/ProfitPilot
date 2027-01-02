@@ -1,24 +1,15 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { createBoundedFetch } from './lib/supabaseFetch';
+// Source unique des routes publiques, déjà testée dans
+// tests/publicRoutes.test.ts. Le proxy gardait sa propre liste réduite, ce qui
+// redirigeait à tort vers /auth/login les pages marketing/légales (/pricing,
+// /legal/*, /guide, /faq, /blog, /onboarding…) pourtant publiques.
+import { isPublicAppPath } from './lib/publicRoutes';
 
 // Sans délai maximal, une résolution DNS impossible fait attendre le
 // middleware ~25 s AVANT chaque page. 5 s suffisent largement ici.
 const boundedFetch = createBoundedFetch({ timeoutMs: 5_000, retries: 0 });
-
-const publicRoutes = [
-  '/',
-  '/auth/login',
-  '/auth/register',
-  '/auth/callback',
-  // Sans ces deux-là, le lien « Mot de passe oublié » renverrait vers l'écran
-  // de connexion : le chemin de récupération serait une impasse (§3.1).
-  '/auth/forgot-password',
-  '/auth/reset-password',
-  '/auth/accept-invitation',
-  '/api/invitations',
-  '/store',
-];
 
 // ═════════════════════════════════════════════════════════════════════════════
 // Routage par hôte — sous-domaines et domaines personnalisés des vitrines
@@ -203,7 +194,11 @@ export async function proxy(request: NextRequest) {
   if (storeRewrite) return storeRewrite;
 
   const pathname = request.nextUrl.pathname;
-  const isPublic = publicRoutes.some((r) => pathname === r || pathname.startsWith(r + '/'));
+  // /api/invitations reste explicitement public (acceptation d'invitation par
+  // un invité) même si le matcher exclut aujourd'hui /api du middleware.
+  const isPublic = isPublicAppPath(pathname)
+    || pathname === '/api/invitations'
+    || pathname.startsWith('/api/invitations/');
 
   // Fast path: no auth cookie → skip Supabase entirely
   const allCookies = request.cookies.getAll();
