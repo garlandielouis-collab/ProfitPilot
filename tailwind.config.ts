@@ -65,8 +65,8 @@ const SCREEN: [string, { lineHeight: string }] = ['1.5rem',  { lineHeight: '2rem
 // Une carte qui a besoin d'une ombre dure pour se détacher manque de contraste ;
 // l'ombre ne ferait que le masquer (§3.2). D'où le choix, partout où l'écran est
 // dense : la bordure fine OU l'ombre, jamais les deux.
-const SHADOW_CARD = '0 4px 8px -2px rgba(0,31,63,0.10)';                          // Y 4  · blur 8
-const SHADOW_POP  = '0 8px 16px -4px rgba(0,31,63,0.18), 0 2px 4px -1px rgba(0,31,63,0.08)'; // Y 8 · blur 16
+const SHADOW_CARD = '0 12px 32px rgba(0,31,63,0.07)';
+const SHADOW_POP  = '0 16px 40px rgba(0,31,63,0.14)';
 
 const config: Config = {
   darkMode: 'class',
@@ -117,10 +117,9 @@ const config: Config = {
       // égal, jamais l'inverse : deux rayons identiques emboîtés font un liseré
       // qui s'épaissit dans les angles, et c'est ce qui « fait cheap ».
       borderRadius: {
-        surface: '0.75rem',   // 12 — cartes, feuilles, modales
-        control: '0.5rem',    //  8 — boutons, champs, pastilles
-        inner:   '0.25rem',   //  4 — ce qui est POSÉ DANS un contrôle : photo,
-                              //      vignette produit, aperçu, code-barres
+        surface: '1.25rem',   // 20 — cartes, feuilles, modales
+        control: '0.75rem',   // 12 — boutons, champs, pastilles
+        inner:   '0.5rem',    //  8 — contenu posé dans un contrôle
         pill:    '9999px',    //      étiquettes et pastilles rondes
       },
 
@@ -215,16 +214,16 @@ const config: Config = {
     //   md / sm / inner        4   ce qui est posé DEDANS : photo, vignette
     borderRadius: {
       none:    '0',
-      inner:   '0.25rem',   //  4 — la photo dans le bouton, la vignette
-      sm:      '0.25rem',
-      md:      '0.25rem',
-      control: '0.5rem',    //  8 — boutons, champs, badges
-      lg:      '0.5rem',
-      xl:      '0.5rem',
-      surface: '0.75rem',   // 12 — cartes, feuilles, modales
-      DEFAULT: '0.75rem',
-      '2xl':   '0.75rem',
-      '3xl':   '0.75rem',
+      inner:   '0.5rem',
+      sm:      '0.5rem',
+      md:      '0.5rem',
+      control: '0.75rem',
+      lg:      '0.75rem',
+      xl:      '0.75rem',
+      surface: '1.25rem',
+      DEFAULT: '1.25rem',
+      '2xl':   '1.25rem',
+      '3xl':   '1.25rem',
       pill:    '9999px',
       full:    '9999px',
     },

@@ -78,7 +78,7 @@ function DashboardInner() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-text dark:bg-dark-bg dark:text-dark-text">
+    <div className="min-h-screen bg-transparent text-text dark:text-dark-text">
       {showWelcome && <CockpitWelcome companyName={company?.name ?? ''} />}
 
       <div className="mx-auto max-w-6xl px-4 pb-32 pt-6 sm:px-6">

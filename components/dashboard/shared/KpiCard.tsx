@@ -57,10 +57,17 @@ export function KpiCard({
   const body = (
     <Card
       interactive={Boolean(href)}
-      className={cn('flex h-full flex-col gap-2 p-4', className)}
+      className={cn(
+        'flex h-full flex-col gap-2 p-4 sm:p-5',
+        emphasis && 'border-transparent bg-gradient-to-br from-primary via-[#0B2F43] to-[#1E6B45] shadow-pop',
+        className,
+      )}
     >
       <p
-        className="text-note font-bold uppercase tracking-wide text-muted dark:text-dark-muted"
+        className={cn(
+          'text-note font-bold uppercase tracking-wide text-muted dark:text-dark-muted',
+          emphasis && 'text-white/70 dark:text-white/70',
+        )}
         title={formula}
       >
         {label}
@@ -73,13 +80,14 @@ export function KpiCard({
           value={value}
           currency={currency}
           size={emphasis ? 'amount-lg' : 'amount'}
+          className={emphasis ? 'text-white dark:text-white' : undefined}
           aria-describedby={formula ? formulaId : undefined}
         />
       ) : (
         <span
           className={cn(
             'amount whitespace-nowrap text-primary dark:text-dark-text',
-            emphasis ? 'text-amount-lg font-hero' : 'text-amount font-semibold',
+            emphasis ? 'text-amount-lg font-hero text-white dark:text-white' : 'text-amount font-semibold',
           )}
         >
           {unit === 'percent'
@@ -92,7 +100,10 @@ export function KpiCard({
         <div className="flex flex-wrap items-center gap-2">
           {deltaPercent != null && <DeltaPill percent={deltaPercent} />}
           {note && (
-            <span className="truncate text-note text-muted dark:text-dark-muted">{note}</span>
+            <span className={cn(
+              'truncate text-note text-muted dark:text-dark-muted',
+              emphasis && 'text-white/65 dark:text-white/65',
+            )}>{note}</span>
           )}
         </div>
       )}

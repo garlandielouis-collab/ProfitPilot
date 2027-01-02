@@ -205,7 +205,7 @@ export const themeColors = {
   // justement pour un voile (« la couleur d'accent assombrie et translucide »).
   black:        '#001F3F',
   anthracite:   '#1B2836',
-  background:   '#FFFFFF',
+  background:   '#F5F7F4',
   surface:      '#F6F8FA',   // fond de carte
   surface2:     '#EDF1F5',   // fond enfoncé / champ
   border:       '#D9E0E8',

@@ -17,14 +17,13 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Languages, LogOut, Search } from 'lucide-react';
+import { Download, Languages, LogOut, Plus, Search } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { isStorefrontHost } from '../lib/storeTheme';
 import { useLanguage } from './LanguageWrapper';
 import { Logo } from './Logo';
 import { useSubscriptionCheck, resetTrialTimer } from '../hooks/useSubscription';
 import { StoreSwitcher } from './StoreSwitcher';
-import { CompanySwitcher } from './CompanySwitcher';
 import { NotificationBell } from './NotificationBell';
 import { BottomBar } from './BottomBar';
 import { Sidebar } from './Sidebar';
@@ -222,22 +221,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     // `pp-app` : la feuille inférieure fait reculer TOUT ce qui est ici
     // dedans (§5.7, moment 6). La feuille, elle, vit dans le corps du document.
-    <div id="pp-app" className="min-h-screen bg-bg text-text dark:bg-dark-bg dark:text-dark-text">
+    <div id="pp-app" className="min-h-screen text-text dark:text-dark-text">
       {/* ── En-tête : ce qui est GLOBAL vit ici, et rien d'autre ──────────────
           Les filtres, eux, vivent au contact direct des listes qu'ils
           affectent : la portée de chaque contrôle se devine (§6.2). */}
-      <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur dark:border-dark-border dark:bg-dark-bg/95">
-        <div className="flex h-14 items-center gap-3 px-4 sm:px-6">
-          <Link href="/dashboard" className="flex flex-shrink-0 items-center gap-2" aria-label="ProfitPilot">
+      <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-xl lg:fixed lg:inset-x-0 lg:bg-transparent lg:backdrop-blur-none dark:bg-dark-bg/90 lg:dark:bg-transparent">
+        <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:pl-[328px]">
+          <Link href="/dashboard" className="flex flex-shrink-0 items-center gap-2 lg:hidden" aria-label="ProfitPilot">
             <Logo size="h-8 w-8" />
             <span className="hidden text-body font-bold text-primary dark:text-dark-text sm:block">
               ProfitPilot
             </span>
           </Link>
-
-          <div className="hidden min-w-0 lg:block">
-            <CompanySwitcher />
-          </div>
 
           <div className="flex-1" />
 
@@ -255,6 +250,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <NotificationBell />
             <StoreSwitcher />
+
+            <button
+              type="button"
+              onClick={() => setSaleOpen(true)}
+              className="pressable ml-2 hidden h-12 items-center gap-2 rounded-pill bg-accent px-5 text-body font-bold text-accent-ink shadow-card hover:bg-accent-h sm:flex"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.6} aria-hidden />
+              {t({ fr: 'Nouvelle vente', ht: 'Nouvo vant' })}
+            </button>
 
             <div className="relative" ref={userMenuRef}>
               <button
@@ -305,9 +309,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <div className="flex min-h-[calc(100vh-3.5rem)]">
+      <div className="flex min-h-screen">
         <Sidebar pathname={pathname} onNewSale={() => setSaleOpen(true)} />
-        <main className="min-w-0 flex-1">
+        <main className="min-w-0 flex-1 lg:pt-16">
           {/* Chaque écran entre et sort ; le balayage depuis le bord gauche
               ramène au précédent (§7, moment 6). */}
           {/* Et chaque écran est jugé sur l'offre AVANT d'être rendu : la table

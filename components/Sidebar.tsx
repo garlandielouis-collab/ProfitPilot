@@ -1,23 +1,97 @@
 'use client';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// La barre latérale de bureau — la même hiérarchie que sur mobile
-//
-// Le bureau a de la place, mais pas le droit de contredire le mobile : les
-// quatre destinations quotidiennes restent en tête, l'action « + Vente » reste
-// mise en avant, et les vingt autres entrées gardent leurs trois sections.
-// Un même produit, deux tailles d'écran, une seule carte mentale.
-//
-// La sélection se marque par le contraste et un filet d'accent — pas par une
-// pastille de couleur pleine qui volerait les 10 % dus au contenu (§4.5).
-// ─────────────────────────────────────────────────────────────────────────────
-
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
-import { BOTTOM_BAR, MORE_SECTIONS, ROUTE_FEATURE, type Entry } from './nav';
+import { useState } from 'react';
+import {
+  BarChart3, Building2, ChevronDown, Settings2, ShoppingBag, Sparkles, Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+import { ALL_ENTRIES, ROUTE_FEATURE, type Entry } from './nav';
 import { PlanTag, useIsLocked } from './PlanLock';
 import { useLanguage } from './LanguageWrapper';
+import { CompanySwitcher } from './CompanySwitcher';
 import { cn } from '../lib/utils';
+
+const ESSENTIAL_HREFS = [
+  '/dashboard',
+  '/sales',
+  '/customers',
+  '/products',
+  '/purchases',
+  '/inventory',
+];
+
+type Module = {
+  id: string;
+  label: { fr: string; ht: string };
+  icon: LucideIcon;
+  tone: string;
+  entries: string[];
+};
+
+const MODULES: Module[] = [
+  {
+    id: 'finances',
+    label: { fr: 'Finances', ht: 'Finans' },
+    icon: Wallet,
+    tone: 'bg-warning-sub text-warning',
+    entries: ['/creances', '/expenses', '/dettes', '/suppliers'],
+  },
+  {
+    id: 'boutique',
+    label: { fr: 'Boutique en ligne', ht: 'Boutik anliy' },
+    icon: ShoppingBag,
+    tone: 'bg-info-sub text-info',
+    entries: [
+      '/boutique', '/boutique/builder', '/boutique/lancement',
+      '/boutique/merchandising', '/boutique/avis',
+    ],
+  },
+  {
+    id: 'analyse',
+    label: { fr: 'Analyse', ht: 'Analiz' },
+    icon: BarChart3,
+    tone: 'bg-slate-100 text-slate-600',
+    entries: [
+      '/rapports', '/rapports/comptabilite', '/rentabilite',
+      '/analytics', '/rapports/credit',
+    ],
+  },
+  {
+    id: 'organisation',
+    label: { fr: 'Organisation', ht: 'Òganizasyon' },
+    icon: Building2,
+    tone: 'bg-success-sub text-success',
+    entries: [
+      '/documents', '/entreprises', '/employes', '/roles',
+      '/notifications', '/activity', '/parrainage',
+    ],
+  },
+  {
+    id: 'reglages',
+    label: { fr: 'Réglages', ht: 'Paramèt' },
+    icon: Settings2,
+    tone: 'bg-slate-100 text-slate-600',
+    entries: ['/backup', '/security', '/automation', '/api-access', '/pricing', '/settings'],
+  },
+];
+
+const ENTRY_BY_HREF = new Map(ALL_ENTRIES.map((entry) => [entry.href, entry]));
+
+function entriesFor(hrefs: string[]): Entry[] {
+  return hrefs.flatMap((href) => {
+    const entry = ENTRY_BY_HREF.get(href);
+    return entry ? [entry] : [];
+  });
+}
+
+function routeIsActive(href: string, pathname: string | null): boolean {
+  return pathname === href || Boolean(pathname?.startsWith(`${href}/`));
+}
+
+function activeModule(pathname: string | null): string | null {
+  return MODULES.find((module) => module.entries.some((href) => routeIsActive(href, pathname)))?.id ?? null;
+}
 
 export function Sidebar({
   pathname,
@@ -27,82 +101,185 @@ export function Sidebar({
   onNewSale: () => void;
 }) {
   const { t } = useLanguage();
-  const [home, sales, receivables] = BOTTOM_BAR;
+  const [openModule, setOpenModule] = useState<string | null>(() => activeModule(pathname));
 
   return (
-    <aside className="hidden w-64 flex-shrink-0 border-r border-border bg-white dark:border-dark-border dark:bg-dark-surface lg:block">
-      <div className="sticky top-14 flex max-h-[calc(100vh-3.5rem)] flex-col overflow-y-auto p-4">
-        {/* L'action principale, en tête et en émeraude : un seul accent visible
-            dans toute la colonne. */}
-        <button
-          type="button"
-          onClick={onNewSale}
-          className="pressable mb-6 flex min-h-13 w-full items-center justify-center gap-2 rounded-surface bg-accent text-body font-bold text-accent-ink shadow-card hover:bg-accent-h"
-        >
-          <Plus className="h-5 w-5" strokeWidth={2.5} aria-hidden />
-          {t({ fr: 'Nouvelle vente', ht: 'Nouvo vant' })}
-        </button>
+    <aside className="hidden w-[304px] flex-shrink-0 px-6 py-6 lg:block">
+      <div className="sticky top-6 flex h-[calc(100vh-3rem)] flex-col overflow-hidden rounded-surface bg-white shadow-pop dark:bg-dark-surface">
+        <div className="pt-2">
+          <CompanySwitcher />
+        </div>
 
-        <nav className="space-y-6" aria-label={t({ fr: 'Navigation', ht: 'Navigasyon' })}>
-          <ul className="space-y-1">
-            {[home, sales, receivables].map((entry) => (
-              <Item key={entry.href} entry={entry} pathname={pathname} />
+        <div className="scrollbar-none flex-1 overflow-y-auto px-4 pb-4">
+          <SectionLabel>{t({ fr: 'Essentiel', ht: 'Esansyèl' })}</SectionLabel>
+          <nav aria-label={t({ fr: 'Navigation essentielle', ht: 'Navigasyon esansyèl' })}>
+            <ul className="space-y-1">
+              {entriesFor(ESSENTIAL_HREFS).map((entry, index) => (
+                <EssentialItem key={entry.href} entry={entry} pathname={pathname} tone={index} />
+              ))}
+            </ul>
+          </nav>
+
+          <Link
+            href="/ai-assistant"
+            className={cn(
+              'pressable mt-3 flex min-h-14 items-center gap-3 rounded-surface bg-primary px-3 text-white shadow-card',
+              routeIsActive('/ai-assistant', pathname) && 'ring-2 ring-accent',
+            )}
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-control bg-white/10 text-accent">
+              <Sparkles className="h-5 w-5" strokeWidth={2} aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-body font-bold">Pilot AI</span>
+              <span className="block truncate text-note text-white/65">
+                {t({ fr: 'Demandez quoi faire', ht: 'Mande kisa pou w fè' })}
+              </span>
+            </span>
+          </Link>
+
+          <SectionLabel>{t({ fr: 'Modules', ht: 'Modil yo' })}</SectionLabel>
+          <nav className="space-y-2" aria-label={t({ fr: 'Modules', ht: 'Modil yo' })}>
+            {MODULES.map((module) => (
+              <ModuleGroup
+                key={module.id}
+                module={module}
+                pathname={pathname}
+                open={openModule === module.id}
+                onToggle={() => setOpenModule((current) => current === module.id ? null : module.id)}
+              />
             ))}
-          </ul>
+          </nav>
+        </div>
 
-          {MORE_SECTIONS.map((section) => (
-            <div key={section.title.fr}>
-              <h2 className="mb-2 px-3 text-note font-bold uppercase tracking-wide text-muted dark:text-dark-muted">
-                {t(section.title)}
-              </h2>
-              <ul className="space-y-1">
-                {section.entries.map((entry) => (
-                  <Item key={entry.href} entry={entry} pathname={pathname} />
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
+        <div className="m-4 mt-0 rounded-surface bg-surface2 p-4 dark:bg-dark-surface2">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-note font-bold text-primary dark:text-dark-text">
+              {t({ fr: 'Votre abonnement', ht: 'Abònman ou' })}
+            </span>
+            <span className="text-note text-muted dark:text-dark-muted">
+              {t({ fr: 'Gérer', ht: 'Jere' })}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onNewSale}
+            className="pressable mt-3 flex min-h-touch w-full items-center justify-center rounded-pill bg-accent px-4 text-note font-bold text-accent-ink shadow-card"
+          >
+            {t({ fr: 'Nouvelle vente', ht: 'Nouvo vant' })}
+          </button>
+        </div>
       </div>
     </aside>
   );
 }
 
-function Item({ entry, pathname }: { entry: Entry; pathname: string | null }) {
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return <h2 className="mb-2 mt-5 px-2 text-note font-bold uppercase tracking-[0.1em] text-muted">{children}</h2>;
+}
+
+function EssentialItem({ entry, pathname, tone }: { entry: Entry; pathname: string | null; tone: number }) {
   const { t } = useLanguage();
   const Icon = entry.icon;
-  const active = pathname === entry.href || (!!pathname && pathname.startsWith(`${entry.href}/`));
-
-  // Une destination hors offre reste VISIBLE et cliquable : elle mène à l'écran
-  // qui explique ce qu'elle apporte. Cacher une fonctionnalité, c'est renoncer
-  // à la vendre — personne n'achète ce qu'il n'a jamais vu.
-  const feature = ROUTE_FEATURE[entry.href];
-  const locked  = useIsLocked(feature);
+  const active = routeIsActive(entry.href, pathname);
+  const tones = [
+    'bg-accent-sub text-success',
+    'bg-info-sub text-info',
+    'bg-warning-sub text-warning',
+    'bg-slate-100 text-slate-600',
+    'bg-danger-sub text-danger',
+    'bg-success-sub text-success',
+  ];
 
   return (
-    <li className="relative">
-      {active && (
-        <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-pill bg-accent" aria-hidden />
-      )}
+    <li>
       <Link
         href={entry.href}
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'flex min-h-touch items-center gap-3 rounded-surface px-3 text-body transition-colors duration-press',
+          'pressable flex min-h-touch items-center gap-3 rounded-control px-2 text-body transition-colors',
           active
-            ? 'bg-nav-active font-bold text-primary dark:bg-white/10 dark:text-dark-text'
+            ? 'bg-accent-sub font-bold text-primary'
             : 'text-text2 hover:bg-surface dark:text-dark-text2 dark:hover:bg-white/5',
         )}
       >
-        <Icon
-          className={cn('h-5 w-5 flex-shrink-0', active ? 'text-primary dark:text-accent' : 'text-muted')}
-          strokeWidth={1.8}
-          aria-hidden
-        />
-        <span className={cn('min-w-0 flex-1 truncate', locked && 'text-muted dark:text-dark-muted')}>
-          {t(entry.label)}
+        <span className={cn('flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-control', tones[tone])}>
+          <Icon className="h-4 w-4" strokeWidth={2} aria-hidden />
         </span>
+        <span className="min-w-0 flex-1 truncate">{t(entry.label)}</span>
+      </Link>
+    </li>
+  );
+}
 
+function ModuleGroup({
+  module,
+  pathname,
+  open,
+  onToggle,
+}: {
+  module: Module;
+  pathname: string | null;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useLanguage();
+  const Icon = module.icon;
+  const entries = entriesFor(module.entries);
+  const active = entries.some((entry) => routeIsActive(entry.href, pathname));
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className={cn(
+          'pressable flex min-h-12 w-full items-center gap-3 rounded-control px-2 text-left',
+          active ? 'bg-surface2 dark:bg-dark-surface2' : 'hover:bg-surface dark:hover:bg-white/5',
+        )}
+      >
+        <span className={cn('flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-control', module.tone)}>
+          <Icon className="h-4 w-4" strokeWidth={2} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1 text-body font-bold text-primary dark:text-dark-text">
+          {t(module.label)}
+        </span>
+        <span className="flex min-w-5 items-center justify-center rounded-pill bg-surface2 px-1.5 text-note font-bold text-text2 dark:bg-white/10 dark:text-dark-text2">
+          {entries.length}
+        </span>
+        <ChevronDown className={cn('h-4 w-4 text-muted transition-transform duration-move', open && 'rotate-180')} aria-hidden />
+      </button>
+
+      {open && (
+        <ul className="pp-enter ml-5 mt-1 space-y-1 border-l border-border pl-3 dark:border-dark-border">
+          {entries.map((entry) => <ModuleItem key={entry.href} entry={entry} pathname={pathname} />)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ModuleItem({ entry, pathname }: { entry: Entry; pathname: string | null }) {
+  const { t } = useLanguage();
+  const active = routeIsActive(entry.href, pathname);
+  const feature = ROUTE_FEATURE[entry.href];
+  const locked = useIsLocked(feature);
+
+  return (
+    <li>
+      <Link
+        href={entry.href}
+        aria-current={active ? 'page' : undefined}
+        className={cn(
+          'flex min-h-touch items-center gap-2 rounded-control px-3 text-note',
+          active
+            ? 'bg-accent-sub font-bold text-primary'
+            : 'text-text2 hover:bg-surface dark:text-dark-text2 dark:hover:bg-white/5',
+          locked && 'text-muted',
+        )}
+      >
+        <span className="min-w-0 flex-1 truncate">{t(entry.label)}</span>
         <PlanTag feature={feature} />
       </Link>
     </li>

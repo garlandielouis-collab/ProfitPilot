@@ -31,8 +31,8 @@
      l'application — étaient restées sur les gris neutres de Tailwind. Un gris
      neutre posé à côté du marine tire vers le violet ; c'est précisément ce que
      le §15 interdit. Les valeurs sont celles de theme.config.ts, à l'unité. */
-  --color-bg:       #FFFFFF;
-  --color-surface:  #F6F8FA;
+  --color-bg:       #F5F7F4;
+  --color-surface:  #F3F6F9;
   --color-surface2: #EDF1F5;
   --color-border:   #D9E0E8;
   --color-text:     #2A3846;   /* 12,4:1 sur blanc */
@@ -234,11 +234,30 @@ a, button, [role='button'] { -webkit-tap-highlight-color: transparent; }
   transform-origin: 50% 0;
   transition: transform var(--dur-move) var(--ease-pp),
               border-radius var(--dur-move) var(--ease-pp);
+  background:
+    radial-gradient(900px 680px at 4% 0%, #DDEEE3 0%, rgba(221,238,227,0) 62%),
+    radial-gradient(850px 720px at 100% 100%, #FAF4E4 0%, rgba(250,244,228,0) 60%),
+    #F5F7F4;
 }
 body[data-sheet='open'] #pp-app {
   transform: scale(0.94) translateY(10px);
   border-radius: 16px;
   overflow: hidden;
+}
+
+#pp-app main .bg-background {
+  background-color: transparent !important;
+}
+
+#pp-app main > [class*="min-h-screen"][class*="bg-"] {
+  background-color: transparent !important;
+}
+
+.dark #pp-app {
+  background:
+    radial-gradient(900px 680px at 4% 0%, rgba(11,127,84,.12) 0%, transparent 62%),
+    radial-gradient(850px 720px at 100% 100%, rgba(180,83,9,.08) 0%, transparent 60%),
+    #0E1822;
 }
 
 /* Squelette de chargement — au-dela d'une seconde d'attente */

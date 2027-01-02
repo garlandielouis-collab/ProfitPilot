@@ -63,28 +63,28 @@ export function CompanySwitcher({ onNavigate }: { onNavigate?: () => void }) {
   }
 
   return (
-    <div ref={ref} className="relative px-3 pb-3">
+    <div ref={ref} className="relative px-4 pb-3">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         disabled={isPending}
-        className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-white/5 dark:hover:bg-white/10"
+        className="pressable flex w-full items-center gap-3 rounded-surface bg-surface2 px-3 py-3 transition hover:bg-border/60 dark:bg-white/5 dark:hover:bg-white/10"
       >
         {/* Logo / avatar */}
         {company.logoUrl ? (
           <img
             src={company.logoUrl}
             alt={company.name}
-            className="h-7 w-7 rounded-lg object-cover flex-shrink-0"
+            className="h-9 w-9 flex-shrink-0 rounded-control object-cover"
           />
         ) : (
-          <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-primary text-note font-bold text-white dark:bg-accent dark:text-primary">
+          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-primary text-note font-bold text-white dark:bg-accent dark:text-primary">
             {initials}
           </div>
         )}
 
         <div className="min-w-0 flex-1 text-left">
-          <p className="truncate text-xs font-semibold text-primary dark:text-white">{company.name}</p>
+          <p className="truncate text-body font-bold text-primary dark:text-white">{company.name}</p>
           {company.sector && (
             <p className="truncate text-note text-slate-400">{company.sector}</p>
           )}
