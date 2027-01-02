@@ -40,13 +40,14 @@ import { Bot, Maximize2, Send, Sparkles, Square, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useConversations } from '../../hooks/useConversations';
 import { useMessages } from '../../hooks/useMessages';
-import { getWeeklySummaryAction } from '../../app/actions/ai';
 import { useLanguage } from '../LanguageWrapper';
 import { usePlan } from '../../hooks/usePlan';
+import { useCompanyContext } from '../../contexts/CompanyContext';
 import { plansWithFeature } from '../../lib/planFeatures';
 import { getPlanLabel } from '../../lib/plans';
 import { cn } from '../../lib/utils';
 import type { PilotRoute } from '../../lib/pilotContext';
+import { PilotContextNote } from './PilotContextNote';
 
 const ReactMarkdown = dynamic(() => import('react-markdown'), { ssr: false });
 
@@ -68,23 +69,13 @@ export function PilotPanel({
 }) {
   const { t }  = useLanguage();
   const plan   = usePlan();
+  const { company } = useCompanyContext();
   const hasAI  = plan.can('ai_assistant');
 
   const [mounted, setMounted] = useState(false);
   const [userId,  setUserId]  = useState<string | undefined>();
   const [convId,  setConvId]  = useState<string | null>(null);
   const [input,   setInput]   = useState('');
-  const [summary, setSummary] = useState<Record<string, unknown> | null>(null);
-  /**
-   * Trois états, pas deux.
-   *
-   * Avec un simple `summary === null`, une lecture qui ÉCHOUE laisse le témoin
-   * sur « Je lis vos chiffres… » pour toujours : plus rien ne lit, et l'écran
-   * dit le contraire. C'est la même impasse que la roue infinie du verrou
-   * d'écran — un état d'attente dont on ne sort jamais, et le marchand attend
-   * une réponse qui ne viendra pas.
-   */
-  const [dataState, setDataState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef  = useRef<HTMLTextAreaElement>(null);
@@ -107,11 +98,13 @@ export function PilotPanel({
 
   useEffect(() => { setMounted(true); }, []);
 
-  // ── Ce que le panneau lit, et QUAND il le lit ──────────────────────────────
-  //
-  // Rien avant la première ouverture. La bulle est sur chaque écran de
-  // l'application : lire le résumé hebdomadaire au montage, c'était une requête
-  // serveur sur chaque page pour une fenêtre que la plupart n'ouvriront pas.
+  useEffect(() => {
+    setConvId(null);
+    creatingRef.current = false;
+  }, [company?.id]);
+
+  // Rien de financier n'est lu avant d'avoir une question précise. L'API
+  // reconstruit ensuite le seul contexte nécessaire, côté serveur.
   useEffect(() => {
     if (!open) return;
 
@@ -121,18 +114,7 @@ export function PilotPanel({
       ({ data }: { data: { user: { id: string } | null } }) => setUserId(data.user?.id),
     );
 
-    if (!summary) {
-      getWeeklySummaryAction()
-        .then((s) => {
-          setSummary(s as unknown as Record<string, unknown>);
-          setDataState('ready');
-        })
-        // Le panneau s'ouvre quand même : l'assistant répondra sans les chiffres
-        // plutôt que pas du tout — mais il le DIT, au lieu de laisser croire
-        // qu'il les a sous les yeux.
-        .catch(() => setDataState('unavailable'));
-    }
-  }, [open, summary]);
+  }, [open]);
 
   // La conversation la plus récente, ou une nouvelle si le marchand n'en a
   // aucune. `listConversations` trie par `updated_at` décroissant : la première
@@ -226,8 +208,8 @@ export function PilotPanel({
     const question = text.trim();
     if (!question || isStreaming || !convId) return;
     setInput('');
-    send.mutate({ text: question, weeklySummary: summary });
-  }, [isStreaming, convId, send, summary]);
+    send.mutate({ text: question });
+  }, [isStreaming, convId, send]);
 
   const ready = !!convId && hasAI && !isStreaming;
 
@@ -350,26 +332,13 @@ export function PilotPanel({
               </p>
             </div>
 
-            {/* L'état réel des données, jamais un « ● En ligne » décoratif :
-                ce témoin dit si l'assistant a vos chiffres sous les yeux, ce
-                qui change la valeur de sa réponse. */}
+            {/* Le contexte est chargé à la question, côté serveur. */}
             <p className="flex items-center gap-2 text-note text-muted dark:text-dark-muted">
-              <span
-                className={cn('h-1.5 w-1.5 flex-shrink-0 rounded-pill',
-                  dataState === 'ready'  ? 'bg-accent'
-                  : dataState === 'loading' ? 'bg-border dark:bg-dark-border'
-                  : 'bg-warning')}
-                aria-hidden
-              />
-              {/* L'offre passe avant les chiffres : tant qu'elle est inconnue,
-                  les questions proposées sont grisées, et une rangée de boutons
-                  éteints sans un mot laisse croire à une panne. */}
+              <span className="h-1.5 w-1.5 flex-shrink-0 rounded-pill bg-accent" aria-hidden />
               {plan.loading      ? t({ fr: 'Je vérifie votre offre…',   ht: 'M ap verifye òf ou…' })
-                : dataState === 'ready'   ? t({ fr: 'Vos chiffres sont chargés.', ht: 'Chif ou yo chaje.' })
-                : dataState === 'loading' ? t({ fr: 'Je lis vos chiffres…',       ht: 'M ap li chif ou yo…' })
                 : t({
-                    fr: 'Je n’ai pas pu lire vos chiffres : je répondrai sans eux.',
-                    ht: 'M pa rive li chif ou yo : m ap reponn san yo.',
+                    fr: 'Je calcule les chiffres utiles après votre question.',
+                    ht: 'M ap kalkile chif ki itil apre kesyon ou.',
                   })}
             </p>
 
@@ -440,6 +409,7 @@ export function PilotPanel({
                   ) : (
                     m.content
                   )}
+                  {m.role === 'assistant' && <PilotContextNote meta={m.meta} />}
                 </div>
               </div>
             ))}

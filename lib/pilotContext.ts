@@ -20,12 +20,16 @@
 //
 // ── La règle qui tient tout le fichier : ne rien promettre ───────────────────
 //
-// L'assistant reçoit un résumé chiffré (ventes, dépenses, profit, dettes, stock
-// critique, meilleurs produits, trésorerie — voir `buildContextBlock` dans
-// `app/api/ai/chat/route.ts`). Une question proposée doit tomber DANS ce
-// périmètre. « Explique-moi les droits de ce rôle » se lirait très bien dans
-// une capsule et recevrait une réponse inventée, ce qui est pire que pas de
-// question du tout : le marchand apprend à ne plus croire les réponses.
+// L'assistant reçoit des indicateurs calculés côté serveur, chargés
+// uniquement selon les intentions de la question (ventes, encaissements,
+// dépenses, créances, stock, meilleurs produits, marges, fournisseurs,
+// tendance — voir `buildPilotBusinessData` dans `lib/ai/pilotDataBuild.ts`).
+// Une question proposée doit donc être reconnue par le classifieur
+// (`classifyPilotIntents`) pour déclencher ces indicateurs ; un test vérifie
+// que chaque prompt de route produit au moins une intention. « Explique-moi les
+// droits de ce rôle » se lirait très bien dans une capsule mais ne déclencherait
+// aucune donnée : le marchand recevrait une réponse générique, pire que pas de
+// question du tout pour sa confiance.
 //
 // Les écrans hors périmètre (réglages, rôles, sécurité, sauvegarde) retombent
 // donc sur `DEFAULT`, qui ne promet rien d'autre qu'une conversation.
@@ -76,9 +80,9 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Votre cockpit',
     capsule: 'Je peux vous aider à comprendre vos chiffres.',
     prompts: [
-      'Qu’est-ce qui a changé cette semaine ?',
-      'Mon profit est-il bon pour mon volume de ventes ?',
-      'Quel est le chiffre que je devrais surveiller en premier ?',
+      'Combien ai-je vendu cette semaine ?',
+      'Combien ai-je réellement encaissé cette semaine ?',
+      'Comment évoluent mes ventes ?',
     ],
     next: { label: 'Mes produits', href: '/products' },
   },
@@ -88,9 +92,9 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos produits',
     capsule: 'Besoin d’aide pour organiser vos produits ?',
     prompts: [
-      'Quels produits me rapportent le plus ?',
-      'Sur quels produits ma marge est-elle trop faible ?',
-      'Quels prix devrais-je revoir ?',
+      'Quels produits se vendent le mieux ce mois ?',
+      'Quels produits ont une marge intéressante ?',
+      'Quels produits risquent de manquer ?',
     ],
     next: { label: "L'inventaire", href: '/inventory' },
   },
@@ -100,9 +104,9 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Votre stock',
     capsule: 'Vous voulez savoir quels produits surveiller ?',
     prompts: [
-      'Quels produits vais-je manquer bientôt ?',
-      'Qu’est-ce que je dois recommander cette semaine ?',
-      'Mon stock dort-il quelque part ?',
+      'Quels produits risquent de manquer ?',
+      'Quels produits ont le stock le plus bas ?',
+      'Quels produits se vendent le mieux ?',
     ],
     next: { label: 'Les ventes', href: '/sales' },
   },
@@ -112,9 +116,9 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos ventes',
     capsule: 'Je peux vous aider à analyser vos ventes.',
     prompts: [
-      'Comment mes ventes évoluent-elles ?',
-      'Quel produit tire mon chiffre d’affaires ?',
-      'Vends-je assez pour couvrir mes dépenses ?',
+      'Combien ai-je vendu cette semaine ?',
+      'Comment évoluent mes ventes ?',
+      'Quels produits se vendent le mieux ?',
     ],
     next: { label: 'Les dépenses', href: '/expenses' },
   },
@@ -124,8 +128,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos achats',
     capsule: 'Je peux regarder ce que vos achats vous coûtent.',
     prompts: [
-      'Mes achats sont-ils proportionnés à mes ventes ?',
-      'Où part mon argent en ce moment ?',
+      'Combien je dois à mes fournisseurs ?',
+      'Quels fournisseurs dois-je payer en priorité ?',
     ],
     next: { label: 'Les fournisseurs', href: '/suppliers' },
   },
@@ -135,8 +139,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos dépenses',
     capsule: 'Je peux vous dire où part votre argent.',
     prompts: [
-      'Quelles dépenses pèsent le plus sur mon profit ?',
-      'Mes dépenses sont-elles trop élevées pour mes ventes ?',
+      'Quelles sont mes principales dépenses ce mois ?',
+      'Mes dépenses de ce mois sont-elles élevées ?',
     ],
     next: { label: 'Les rapports', href: '/rapports' },
   },
@@ -146,9 +150,9 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos états financiers',
     capsule: 'Je peux vous expliquer ce rapport simplement.',
     prompts: [
-      'Expliquez-moi ce rapport en mots simples.',
-      'Est-ce que je gagne de l’argent, oui ou non ?',
-      'Qu’est-ce qui explique mon profit ce mois-ci ?',
+      'Combien ai-je vendu ce mois ?',
+      'Quelles sont mes dépenses ce mois ?',
+      'Quelle est ma marge et mon bénéfice ce mois ?',
     ],
     next: { label: 'Pilot AI', href: '/ai-assistant' },
   },
@@ -158,8 +162,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Votre comptabilité',
     capsule: 'Je peux traduire ces écritures en français courant.',
     prompts: [
-      'Que veut dire ce solde pour mon commerce ?',
-      'Expliquez-moi mon résultat en mots simples.',
+      'Quel est mon bénéfice net estimé ?',
+      'Combien ai-je encaissé et quelles sont mes dépenses ?',
     ],
   },
 
@@ -168,8 +172,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Votre rentabilité',
     capsule: 'Je peux vous dire ce qui rapporte et ce qui coûte.',
     prompts: [
-      'Qu’est-ce qui rapporte vraiment chez moi ?',
-      'Comment améliorer ma marge sans augmenter mes prix ?',
+      'Quels produits ont la meilleure marge ?',
+      'Quel est mon bénéfice net estimé ce mois ?',
     ],
   },
 
@@ -178,8 +182,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos analyses',
     capsule: 'Je peux vous aider à lire ces courbes.',
     prompts: [
-      'Que dit cette tendance de mon commerce ?',
-      'Sur quoi devrais-je agir en premier ?',
+      'Comment évoluent mes ventes ?',
+      'Quelle est la tendance de mon chiffre d’affaires ?',
     ],
   },
 
@@ -188,8 +192,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos créances',
     capsule: 'Je peux regarder qui vous doit de l’argent.',
     prompts: [
-      'Mes créances mettent-elles ma trésorerie en danger ?',
-      'Quel retard devrais-je réclamer en premier ?',
+      'Quels clients me doivent de l’argent ?',
+      'Quelles sont mes créances en retard ?',
     ],
     next: { label: 'Les clients', href: '/customers' },
   },
@@ -199,8 +203,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos dettes',
     capsule: 'Je peux vous dire si vos dettes tiennent.',
     prompts: [
-      'Mes dettes sont-elles trop lourdes pour mes ventes ?',
-      'Ai-je de quoi payer ce que je dois ce mois-ci ?',
+      'Combien je dois à mes fournisseurs ?',
+      'Quels fournisseurs dois-je payer ?',
     ],
   },
 
@@ -209,8 +213,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos clients',
     capsule: 'Je peux vous aider à voir qui compte vraiment.',
     prompts: [
-      'Quels clients me rapportent le plus ?',
-      'Qui me doit encore de l’argent ?',
+      'Quels clients me doivent de l’argent ?',
+      'Qui sont mes clients récents ?',
     ],
     next: { label: 'Les fournisseurs', href: '/suppliers' },
   },
@@ -220,8 +224,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos fournisseurs',
     capsule: 'Je peux regarder ce que vous devez, et à qui.',
     prompts: [
-      'À qui dois-je le plus en ce moment ?',
-      'Quelle dette fournisseur est en retard ?',
+      'Combien je dois à chaque fournisseur ?',
+      'Quels fournisseurs sont impayés ?',
     ],
     next: { label: 'Les dettes', href: '/dettes' },
   },
@@ -231,8 +235,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Votre boutique en ligne',
     capsule: 'Je peux vous aider à décider quoi mettre en avant.',
     prompts: [
-      'Quels produits mettre en avant dans ma boutique ?',
-      'Qu’est-ce qui se vend le mieux en ce moment ?',
+      'Quels produits se vendent le mieux ?',
+      'Quels produits ont une marge intéressante ?',
     ],
   },
 
@@ -241,8 +245,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Vos documents',
     capsule: 'Je peux vous expliquer ce que ce document dit de vos chiffres.',
     prompts: [
-      'Que disent ces montants de mon commerce ?',
-      'Ce document change-t-il quelque chose à mon profit ?',
+      'Résume mes ventes et mes dépenses du mois.',
+      'Quel est mon bénéfice net estimé ce mois ?',
     ],
   },
 
@@ -251,8 +255,8 @@ const ROUTES: Record<string, PilotRoute> = {
     here:    'Tout ProfitPilot',
     capsule: 'Vous cherchez quelque chose ? Je connais les écrans.',
     prompts: [
-      'Où est-ce que je vois mes marges ?',
-      'Par où commencer pour tenir mes comptes ?',
+      'Quels produits ont une marge intéressante ?',
+      'Combien ai-je vendu cette semaine ?',
     ],
   },
 };
@@ -267,7 +271,7 @@ export const DEFAULT_PILOT_ROUTE: PilotRoute = {
   capsule: 'Besoin d’aide ? Dites-moi ce que vous cherchez.',
   prompts: [
     'Comment va mon commerce cette semaine ?',
-    'Quel est mon problème le plus urgent ?',
+    'Combien ai-je réellement encaissé cette semaine ?',
   ],
 };
 

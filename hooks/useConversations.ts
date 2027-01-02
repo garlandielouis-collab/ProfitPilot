@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { QK } from '../lib/queryKeys';
+import { useCompanyContext } from '../contexts/CompanyContext';
 import {
   listConversations,
   createConversation,
@@ -13,12 +14,13 @@ import {
 
 export function useConversations(userId: string | undefined) {
   const qc  = useQueryClient();
-  const key = QK.conversations(userId ?? '');
+  const { company } = useCompanyContext();
+  const key = QK.conversations(`${userId ?? ''}:${company?.id ?? ''}`);
 
   const query = useQuery({
     queryKey:  key,
     queryFn:   listConversations,
-    enabled:   !!userId,
+    enabled:   !!userId && !!company?.id,
     staleTime: 1000 * 30,
   });
 
