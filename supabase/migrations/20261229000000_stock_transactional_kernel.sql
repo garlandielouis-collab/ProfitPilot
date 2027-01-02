@@ -285,14 +285,26 @@ BEGIN
   END IF;
 
   -- ─────────────────────────────────────────────────────────────────────────
-  -- 1. Idempotence
+  -- 1. Idempotence : enregistrer la clé d'opération (protégée par l'index
+  --    unique sur operation_key). Si la clé existe déjà, c'est un doublon :
+  --    retourner le résultat existant sans rien modifier.
   -- ─────────────────────────────────────────────────────────────────────────
-  SELECT EXISTS (
-    SELECT 1 FROM public.stock_operations WHERE operation_key = p_operation_key
-  ) INTO v_op_exists;
+  INSERT INTO public.stock_operations (
+    business_id, operation_key, operation_type, warehouse_id,
+    product_id, variant_id, quantity, unit_cost, currency,
+    reference_type, reference_id, notes, created_by
+  )
+  VALUES (
+    p_business_id, p_operation_key, 'transfer_out', p_source_warehouse,
+    p_product_id, p_variant_id, -p_quantity, p_unit_cost, p_currency,
+    'stock_transfer', NULL, p_notes, p_created_by
+  )
+  ON CONFLICT (operation_key) DO NOTHING
+  RETURNING 1 INTO v_is_new;
 
-  IF v_op_exists THEN
-    SELECT quantity INTO v_source_current
+  IF v_is_new IS NULL THEN
+    -- Clé existante : opération déjà exécutée, retourner l'état actuel
+    SELECT COALESCE(quantity, 0) INTO v_source_current
     FROM public.stock_operations
     WHERE operation_key = p_operation_key AND operation_type = 'transfer_out';
 
@@ -346,20 +358,6 @@ BEGIN
     'transfer_in', p_quantity, p_unit_cost,
     CASE WHEN p_quantity <> 0 THEN p_unit_cost * p_quantity ELSE 0 END,
     p_currency,
-    'stock_transfer', NULL, p_notes, p_created_by
-  );
-
-  -- ─────────────────────────────────────────────────────────────────────────
-  -- 6. Enregistrement dans stock_operations (idempotence)
-  -- ─────────────────────────────────────────────────────────────────────────
-  INSERT INTO public.stock_operations (
-    business_id, operation_key, operation_type, warehouse_id,
-    product_id, variant_id, quantity, unit_cost, currency,
-    reference_type, reference_id, notes, created_by
-  )
-  VALUES (
-    p_business_id, p_operation_key, 'transfer_out', p_source_warehouse,
-    p_product_id, p_variant_id, -p_quantity, p_unit_cost, p_currency,
     'stock_transfer', NULL, p_notes, p_created_by
   );
 
