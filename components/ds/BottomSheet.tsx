@@ -105,7 +105,7 @@ export function BottomSheet({
 
       <div
         className={cn(
-          'pp-drop relative max-h-[88vh] overflow-hidden rounded-t-[16px] bg-white shadow-pop',
+          'pp-drop relative max-h-[88vh] overflow-hidden rounded-t-panel bg-white shadow-panel',
           'dark:bg-dark-surface',
         )}
         style={{

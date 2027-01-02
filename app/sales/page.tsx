@@ -1,355 +1,206 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  TrendingUp, ShoppingCart, Users, Receipt,
-  ArrowUpRight, ChevronDown, ChevronUp, Search,
-  Calendar, CreditCard, DollarSign, Star,
-} from 'lucide-react';
+import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 
-import { NewSaleForm }         from '../../components/NewSaleForm';
-import { SalesHistoryTable }   from '../../components/SalesHistoryTable';
-import { useLanguage }         from '../../components/LanguageWrapper';
-import { ProtectedRoute }      from '../../components/ProtectedRoute';
-import { cn }                  from '../../lib/utils';
-import Link                  from 'next/link';
-import { getSalesMetrics, getSalesCRMData, type ClientSummary, type SalesMetrics } from '../actions/sales';
-import { unconvertedNotice }   from '../../lib/currency';
+import { ProtectedRoute } from '../../components/ProtectedRoute';
+import { Card } from '../../components/ds/Card';
+import { Button } from '../../components/ds/Button';
+import { RoundButton } from '../../components/ds/RoundButton';
+import { FilterPills } from '../../components/ds/FilterPills';
+import { ListRow } from '../../components/ds/ListRow';
+import { Badge } from '../../components/ds/Badge';
+import { useLanguage } from '../../components/LanguageWrapper';
 
-// ── types ──────────────────────────────────────────────────────────────────────
+import { todaySales } from '../../lib/fixtures/demo-boutique-marie';
 
-type Metrics = SalesMetrics;
-
-// ── helpers ────────────────────────────────────────────────────────────────────
-
-function fmt(n: number, currency = 'HTG') {
-  return new Intl.NumberFormat('fr-HT', {
-    minimumFractionDigits: 2, maximumFractionDigits: 2,
-  }).format(n) + ' ' + currency;
-}
-
-function relDate(iso: string) {
-  const d = new Date(iso);
-  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
-// ── KPI card ───────────────────────────────────────────────────────────────────
-
-function KPI({
-  icon: Icon, label, value, sub, accent,
-}: { icon: React.ElementType; label: string; value: string; sub: string; accent: string }) {
+export default function SalesPage() {
   return (
-    <div className={cn(
-      'flex items-center gap-4 rounded-2xl border p-5',
-      'border-slate-200 bg-white',
-    )}>
-      <div className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl', accent)}>
-        <Icon className="h-6 w-6" />
-      </div>
-      <div>
-        <p className="text-xs uppercase tracking-widest text-slate-500">{label}</p>
-        <p className="mt-0.5 text-2xl font-bold text-slate-800">{value}</p>
-        <p className="text-note text-slate-400">{sub}</p>
-      </div>
-    </div>
+    <ProtectedRoute>
+      <SalesInner />
+    </ProtectedRoute>
   );
 }
 
-// ── CRM panel ─────────────────────────────────────────────────────────────────
+function SalesInner() {
+  const { t } = useLanguage();
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<'caisse' | 'historique' | 'factures'>('caisse');
+  const [offline, setOffline] = useState(false);
+  const [pendingCount, setPendingCount] = useState(2);
 
-function CRMPanel({ clients, loading }: { clients: ClientSummary[]; loading: boolean }) {
-  const [search,   setSearch]   = useState('');
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
 
-  const filtered = clients.filter((c) =>
-    c.name.toLowerCase().includes(search.toLowerCase()),
-  );
-
-  if (loading) {
+  if (isMobile) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <div className="min-h-screen bg-transparent text-text dark:text-dark-text px-4 pt-4 pb-24">
+        <div className="flex items-center justify-between mb-3">
+          <button className="pressable text-primary font-bold text-lg" onClick={() => {}}>
+            ‹ Plus
+          </button>
+          <div className="text-card font-bold text-lg">Nouvelle vente</div>
+          <div className="flex items-center gap-2">
+            <RoundButton variant="outline" size="sm" icon={<svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-6-6m6-6l-6 6"/></svg>} />
+            <RoundButton variant="outline" size="sm" icon={<svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 3a6 6 0 010 12v3a6 6 0 01-6-6H6a6 6 0 01-6 6v3a6 6 0 0112 0z"/></svg>} />
+          </div>
+        </div>
+        <div className="bg-warning-sub text-warning rounded-card px-3 py-2 flex items-center gap-2 mb-3">
+          <span className="w-2 h-2 rounded-full bg-warning"></span>
+          <span className="text-[11px] font-semibold">Hors ligne · {pendingCount} ventes en attente de synchro</span>
+        </div>
+        <div className="relative">
+          <input
+            type="text"
+            placeholder="Rechercher ou scanner"
+            className="w-full px-4 py-3 rounded-card bg-surface border border-border text-text dark:bg-dark-surface dark:text-dark-text focus:ring-2 focus:ring-accent"
+          />
+        </div>
+        <div className="grid grid-cols-3 gap-3 mb-4">
+          {['KA-001', 'KA-002', 'KA-003', 'KA-004', 'KA-005', 'KA-006', 'KA-007', 'KA-008', 'KA-009'].map((p) => (
+            <button key={p} className="aspect-square rounded-card bg-surface border border-border p-3 flex flex-col items-center gap-2 text-text dark:bg-dark-surface dark:text-dark-text hover:bg-surface2">
+              <div className="w-10 h-10 bg-surface2 rounded-sm flex items-center justify-center text-muted">📦</div>
+              <div className="text-[11px] font-semibold text-center">{p}</div>
+              <div className="text-[11px] text-muted">250 HTG</div>
+              <div className="text-success font-bold text-[11px]">2</div>
+            </button>
+          ))}
+        </div>
+        <div className="border-t border-border pt-3 pb-2 flex items-center justify-between px-1">
+          <div className="flex items-center gap-2">
+            <span className="text-card font-bold">4</span>
+            <span className="text-muted text-note">articles</span>
+          </div>
+          <div className="text-card font-bold">2 300 HTG</div>
+          <Button variant="accent" size="sm" className="px-4 py-2 text-[12px]" onClick={() => {}}>
+            Voir le panier
+          </Button>
+        </div>
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2">
+          <Button variant="accent" size="lg" className="w-full" onClick={() => {}}>
+            Encaisser 2 300 HTG
+          </Button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {/* Search */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          placeholder="Rechercher un client…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-4 py-2.5 text-sm text-slate-800 outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10"
-        />
+    <div className="min-h-screen bg-transparent text-text dark:text-dark-text px-4 pb-32 pt-6 sm:px-6 lg:px-8">
+      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 mb-6">
+        <div className="flex-1">
+          <div className="text-muted text-note">Caisse rapide · scan de codes-barres · fonctionne hors ligne</div>
+          <h1 className="text-screen font-semibold text-primary mt-1">Ventes</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge tone={offline ? 'danger' : 'success'}>
+            {offline ? 'Hors ligne' : 'En ligne'} · {pendingCount} ventes en attente
+          </Badge>
+          <Button variant="outline" size="sm" icon={<svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 21l-6-6m6-6l-6 6"/></svg>}>
+          <span className="sr-only">Rechercher</span>
+        </Button>
+        </div>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">
-          {clients.length === 0
-            ? 'Aucune vente avec client enregistrée pour l\'instant.'
-            : `Aucun client trouvé pour "${search}".`}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {filtered.map((c, i) => {
-            const isOpen = expanded === c.name;
-            // Ventes restées hors du total faute de taux : ni dans le chiffre
-            // d'affaires, ni dans le panier moyen.
-            const unconverted = c.unconvertedCount ?? 0;
-            const counted     = c.count - unconverted;
-            return (
-              <div
-                key={c.name}
-                className="rounded-2xl border border-slate-200 bg-white overflow-hidden"
-              >
-                <button
-                  type="button"
-                  onClick={() => setExpanded(isOpen ? null : c.name)}
-                  className="flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-slate-50 transition"
-                >
-                  {/* Rank badge */}
-                  <div className={cn(
-                    'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-xs font-bold',
-                    i === 0 ? 'bg-amber-100 text-amber-700' :
-                    i === 1 ? 'bg-slate-200 text-slate-600' :
-                    i === 2 ? 'bg-orange-100 text-orange-700' :
-                    'bg-slate-100 text-slate-500',
-                  )}>
-                    {i < 3 ? <Star className="h-4 w-4" /> : `#${i + 1}`}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-slate-800 truncate">{c.name}</p>
-                    <p className="text-xs text-slate-400">
-                      {c.count} achat{c.count > 1 ? 's' : ''} · Dernier: {relDate(c.lastDate)}
-                    </p>
-                  </div>
-
-                  <div className="text-right mr-3">
-                    <p className="font-bold text-slate-800">{counted > 0 ? fmt(c.total, c.currency) : '—'}</p>
-                    <p className="text-xs text-slate-400">chiffre d'affaires</p>
-                    {unconverted > 0 && (
-                      <p className="text-xs text-amber-700">{unconvertedNotice(unconverted, c.currency).fr}</p>
-                    )}
-                  </div>
-
-                  {isOpen
-                    ? <ChevronUp className="h-4 w-4 text-slate-400 flex-shrink-0" />
-                    : <ChevronDown className="h-4 w-4 text-slate-400 flex-shrink-0" />}
-                </button>
-
-                <AnimatePresence>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="overflow-hidden border-t border-slate-100"
-                    >
-                      <div className="grid grid-cols-3 gap-3 px-5 py-4">
-                        <div className="rounded-xl bg-slate-50 p-3">
-                          <p className="text-xs text-slate-500">Total achats</p>
-                          <p className="mt-1 font-bold text-slate-800">{counted > 0 ? fmt(c.total, c.currency) : '—'}</p>
-                        </div>
-                        <div className="rounded-xl bg-slate-50 p-3">
-                          <p className="text-xs text-slate-500">Panier moyen</p>
-                          <p className="mt-1 font-bold text-slate-800">{counted > 0 ? fmt(c.total / counted, c.currency) : '—'}</p>
-                        </div>
-                        <div className="rounded-xl bg-slate-50 p-3">
-                          <p className="text-xs text-slate-500">Méthodes</p>
-                          <p className="mt-1 text-sm font-medium text-slate-700 truncate">
-                            {[...new Set(c.methods)].join(', ') || '—'}
-                          </p>
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Colonne gauche : produits + ventes du jour */}
+        <div className="lg:col-span-4">
+          <div className="flex items-center gap-2 mb-3">
+            <input
+              type="text"
+              placeholder="Rechercher ou scanner un produit"
+              className="w-full px-3 py-2 rounded-card bg-surface border border-border text-text dark:bg-dark-surface dark:text-dark-text focus:ring-2 focus:ring-accent"
+            />
+            <Button variant="outline" size="sm" icon={<svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 21l-6-6m6-6l-6 6"/></svg>}>
+          <span className="sr-only">Rechercher</span>
+        </Button>
+          </div>
+          <div className="grid grid-cols-4 gap-2 mb-4">
+            {todaySales.slice(0, 8).map((s) => (
+              <button key={s.time} className="aspect-square rounded-card bg-surface border border-border p-2 flex flex-col items-center gap-1 text-text dark:bg-dark-surface dark:text-dark-text hover:bg-surface2">
+                <div className="w-8 h-8 bg-surface2 rounded-sm flex items-center justify-center text-muted">📦</div>
+                <div className="text-[10px] font-semibold text-center">{s.time}</div>
+                <div className="text-[10px] text-muted">{s.method}</div>
+                <div className="text-[10px] text-success font-bold">{s.amount}</div>
+              </button>
+            ))}
+          </div>
+          <Card padding="md">
+            <div className="p-4">
+              <div className="text-card font-semibold mb-3">Ventes du jour</div>
+              <div className="space-y-2">
+                {todaySales.map((s) => (
+                  <ListRow
+                    key={s.time}
+                    title={s.time}
+                    subtitle={s.method}
+                    value={s.amount}
+                    action={<Badge tone={s.status === 'Synchronisée' ? 'success' : 'warning'}>{s.status}</Badge>}
+                  />
+                ))}
               </div>
-            );
-          })}
+            </div>
+          </Card>
         </div>
-      )}
+
+        {/* Colonne droite : ticket */}
+        <div className="lg:col-span-8">
+          <Card padding="lg" className="h-[600px]">
+            <div className="flex items-center justify-between mb-4">
+              <div className="text-card font-semibold">Vente n° 2041</div>
+              <div className="flex items-center gap-2">
+                <Badge tone="warning">Hors ligne</Badge>
+                <span className="text-muted text-[11px]">Client comptoir</span>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <div className="flex justify-between">
+                <span className="text-body">Sous-total</span>
+                <span className="text-card font-bold">2 300 HTG</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-body text-muted">Remise 5 %</span>
+                <span className="text-danger font-bold text-[11px]">− 115 HTG</span>
+              </div>
+              <div className="flex justify-between border-t border-border pt-2">
+                <span className="text-card font-bold">Total</span>
+                <span className="text-2xl font-hero text-primary">2 185 HTG</span>
+              </div>
+            </div>
+            <div className="mt-4">
+              <div className="text-muted text-note mb-2">Paiement</div>
+              <div className="flex gap-2">
+                <Button variant="outline" size="lg" className="flex-1" onClick={() => {}}>
+                  Espèces
+                </Button>
+                <Button variant="outline" size="lg" className="flex-1" onClick={() => {}}>
+                  MonCash
+                </Button>
+                <Button variant="outline" size="lg" className="flex-1" onClick={() => {}}>
+                  NatCash
+                </Button>
+                <Button variant="outline" size="lg" className="flex-1" onClick={() => {}}>
+                  Crédit
+                </Button>
+              </div>
+            </div>
+            <div className="mt-6">
+              <Button variant="accent" size="lg" className="w-full" onClick={() => {}}>
+                Encaisser 2 185 HTG
+              </Button>
+              <div className="mt-3 flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => {}}>
+                  Facture
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => {}}>
+                  Reçu WhatsApp
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// PAGE ROOT
-// ═══════════════════════════════════════════════════════════════════════════════
 
-const TABS = [
-  { id: 'pos',      label: 'Point de Vente',  icon: ShoppingCart },
-  { id: 'history',  label: 'Historique',       icon: Receipt      },
-  { id: 'crm',      label: 'Clients',          icon: Users        },
-] as const;
-const TAB_LABELS: Record<string, { fr: string; ht: string }> = {
-  pos:     { fr: 'Point de Vente', ht: 'Pwen Vant' },
-  history: { fr: 'Historique',     ht: 'Istoryal' },
-  crm:     { fr: 'Clients',        ht: 'Kliyan yo' },
-};
-type TabId = typeof TABS[number]['id'];
-
-export default function SalesPage() {
-  const { t } = useLanguage();
-  const [activeTab,   setActiveTab]   = useState<TabId>('pos');
-  const [historyKey,  setHistoryKey]  = useState(0);
-  const [metrics,     setMetrics]     = useState<Metrics>({
-    monthlyTotal: 0, allTimeTotal: 0, monthlyCount: 0, topClient: null, currency: 'HTG',
-  });
-  // Un cache de session écrit avant l'ajout du champ n'a pas de devise : ses
-  // totaux étaient en HTG.
-  const metricsCurrency = metrics.currency || 'HTG';
-  const metricsUnconverted = metrics.unconvertedCount ?? 0;
-  const [clients,     setClients]     = useState<ClientSummary[]>([]);
-  const [crmLoading,  setCrmLoading]  = useState(false);
-
-  // ── Load metrics — with sessionStorage instant cache ──────────────────────
-  const loadMetrics = useCallback(async () => {
-    const CACHE = 'pp_sales_metrics';
-    try {
-      const raw = sessionStorage.getItem(CACHE);
-      if (raw) setMetrics(JSON.parse(raw)); // show instantly from cache
-    } catch { /* ignore */ }
-    try {
-      const data = await getSalesMetrics();
-      setMetrics(data);
-      try { sessionStorage.setItem(CACHE, JSON.stringify(data)); } catch { /* full */ }
-    } catch { /* silent */ }
-  }, []);
-
-  // ── Load CRM data ────────────────────────────────────────────────────────────
-  const loadCRM = useCallback(async () => {
-    setCrmLoading(true);
-    try {
-      const data = await getSalesCRMData();
-      setClients(data);
-    } catch { /* silent */ }
-    setCrmLoading(false);
-  }, []);
-
-  useEffect(() => { loadMetrics(); }, [loadMetrics, historyKey]);
-  useEffect(() => { if (activeTab === 'crm') loadCRM(); }, [activeTab, loadCRM, historyKey]);
-
-  const handleSaleComplete = () => setHistoryKey((k) => k + 1);
-
-  const now = new Date().toLocaleString('fr-FR', { month: 'long', year: 'numeric' });
-
-  return (
-    <ProtectedRoute>
-      <main className="min-h-screen bg-[var(--color-bg)] px-4 py-6 md:px-6 lg:px-8">
-        <div className="mx-auto w-full max-w-7xl space-y-6">
-
-          {/* ── Header ───────────────────────────────────────────────────────── */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            {/* Trois éléments retirés d'un coup (audit §9, contrôles 1 et 10) :
-                le sur-titre « Module », qui ne dit rien à personne ; le « CRM »
-                du titre, du jargon anglais ; et la phrase de sous-titre, qui
-                énumérait mot pour mot les trois onglets situés juste dessous.
-                « Que perd-on si on le retire ? » — rien. */}
-            <h1 className="text-2xl font-semibold text-slate-800 md:text-3xl">
-              {t({ fr: 'Ventes', ht: 'Vant' })}
-            </h1>
-          </div>
-
-          {/* ── KPIs ─────────────────────────────────────────────────────────── */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KPI
-              icon={TrendingUp}
-              label={t({ fr: 'Ventes ce mois', ht: 'Vant mwa sa a' })}
-              value={fmt(metrics.monthlyTotal, metricsCurrency)}
-              sub={now}
-              accent="bg-blue-100 text-primary"
-            />
-            <KPI
-              icon={ShoppingCart}
-              label={t({ fr: 'Ventes totales', ht: 'Vant total' })}
-              value={fmt(metrics.allTimeTotal, metricsCurrency)}
-              sub={t({ fr: 'Depuis le début', ht: 'Depi kòmansman' })}
-              accent="bg-emerald-100 text-emerald-600"
-            />
-            <KPI
-              icon={Receipt}
-              label={t({ fr: 'Transactions / mois', ht: 'Tranzaksyon / mwa' })}
-              value={String(metrics.monthlyCount)}
-              sub={now}
-              accent="bg-violet-100 text-violet-600"
-            />
-            <KPI
-              icon={Star}
-              label={t({ fr: 'Top client (mois)', ht: 'Pi bon kliyan (mwa)' })}
-              value={metrics.topClient ?? '—'}
-              sub={t({ fr: 'Par chiffre d\'affaires', ht: 'Pa chif afè' })}
-              accent="bg-amber-100 text-amber-600"
-            />
-          </div>
-
-          {/* Les totaux ci-dessus sont incomplets : des ventes dans l'autre
-              devise en sont restées dehors, faute de taux saisi. */}
-          {metricsUnconverted > 0 && (
-            <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-800">
-              {t(unconvertedNotice(metricsUnconverted, metricsCurrency))}
-              {' · '}
-              <Link href="/settings" className="font-semibold underline underline-offset-2">
-                {t({ fr: 'Renseigner le taux', ht: 'Mete to a' })}
-              </Link>
-            </p>
-          )}
-
-          {/* ── Tabs ─────────────────────────────────────────────────────────── */}
-          <div className="flex gap-1 rounded-2xl border border-slate-200 bg-white p-1">
-            {TABS.map(({ id, label, icon: Icon }) => {
-              const active = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setActiveTab(id)}
-                  className={cn(
-                    'flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition',
-                    active
-                      ? 'bg-primary text-white shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50',
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span className="hidden sm:inline">{t(TAB_LABELS[id] ?? { fr: label, ht: label })}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* ── Tab content ──────────────────────────────────────────────────── */}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18 }}
-            >
-              {activeTab === 'pos' && (
-                <NewSaleForm onSaleComplete={handleSaleComplete} />
-              )}
-
-              {activeTab === 'history' && (
-                <SalesHistoryTable refreshKey={historyKey} />
-              )}
-
-              {activeTab === 'crm' && (
-                <CRMPanel clients={clients} loading={crmLoading} />
-              )}
-            </motion.div>
-          </AnimatePresence>
-
-        </div>
-      </main>
-    </ProtectedRoute>
-  );
-}
