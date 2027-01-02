@@ -16,13 +16,15 @@ import { toast } from 'sonner';
 import { supabase }               from '../../lib/supabaseClient';
 import { useConversations }        from '../../hooks/useConversations';
 import { useMessages }             from '../../hooks/useMessages';
-import { getWeeklySummaryAction }  from '../actions/ai';
 import { useLanguage }            from '../../components/LanguageWrapper';
 import { usePlan }                 from '../../hooks/usePlan';
+import { useCompanyContext }      from '../../contexts/CompanyContext';
 import { cn }                      from '../../lib/utils';
 import { plansWithFeature }        from '../../lib/planFeatures';
 import { getPlanLabel }            from '../../lib/plans';
 import type { Conversation }       from '../actions/conversations';
+import { PilotContextNote }        from '../../components/pilot/PilotContextNote';
+import type { PilotMessageMeta }   from '../../lib/pilotMessage';
 
 // Les offres qui ouvrent Pilot AI viennent du registre, comme dans la route
 // /api/ai/chat : le marchand lit « Kwasans / Elit », jamais la clé stockée en base.
@@ -61,8 +63,13 @@ function TypingDots() {
 // ── Message bubble ────────────────────────────────────────────────────────────
 
 function MessageBubble({
-  role, content, streaming,
-}: { role: 'user' | 'assistant'; content: string; streaming?: boolean }) {
+  role, content, streaming, meta,
+}: {
+  role: 'user' | 'assistant';
+  content: string;
+  streaming?: boolean;
+  meta?: PilotMessageMeta;
+}) {
   const isUser = role === 'user';
   return (
     <motion.div
@@ -111,6 +118,7 @@ function MessageBubble({
         {streaming && content && (
           <span className="ml-1 inline-block h-3 w-0.5 animate-pulse bg-emerald-400" />
         )}
+        {!isUser && <PilotContextNote meta={meta} />}
       </div>
     </motion.div>
   );
@@ -333,18 +341,18 @@ function Sidebar({
 
 function AiAssistantPage() {
   const { t } = useLanguage();
+  const { company } = useCompanyContext();
   const QUICK = [
-    { icon: TrendingUp,    text: t({ fr: 'Analyse mes ventes cette semaine', ht: 'Analize vant mwen yo semèn sa a' }) },
-    { icon: AlertTriangle, text: t({ fr: 'Quelles sont mes dettes urgentes ?', ht: 'Ki dèt ijan mwen yo?' }) },
-    { icon: Package,       text: t({ fr: 'Produits en rupture de stock ?', ht: 'Pwodui ki fini nan stock?' }) },
-    { icon: DollarSign,    text: t({ fr: 'Comment améliorer ma trésorerie ?', ht: 'Kijan amelyore trezoreri mwen?' }) },
+    { icon: TrendingUp,    text: t({ fr: 'Combien ai-je vendu cette semaine ?', ht: 'Konbyen mwen vann semèn sa a?' }) },
+    { icon: DollarSign,    text: t({ fr: 'Combien ai-je réellement encaissé cette semaine ?', ht: 'Konbyen lajan mwen reyèlman resevwa semèn sa a?' }) },
+    { icon: AlertTriangle, text: t({ fr: 'Quels clients me doivent de l’argent ?', ht: 'Ki kliyan ki dwe mwen lajan?' }) },
+    { icon: Package,       text: t({ fr: 'Quels produits risquent de manquer ?', ht: 'Ki pwodui ki riske fini nan stock?' }) },
   ];
   const [userId,        setUserId]        = useState<string | undefined>();
   const [sidebarOpen,   setSidebarOpen]   = useState(true);
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [activeConvId,  setActiveConvId]  = useState<string | null>(null);
   const [input,         setInput]         = useState('');
-  const [summary,       setSummary]       = useState<Record<string, unknown> | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef  = useRef<HTMLTextAreaElement>(null);
 
@@ -353,6 +361,10 @@ function AiAssistantPage() {
   const isStreaming = send.isPending;
   const plan        = usePlan();
   const hasAI       = plan.can('ai_assistant');
+
+  useEffect(() => {
+    setActiveConvId(null);
+  }, [company?.id]);
 
   // auth
   useEffect(() => {
@@ -363,13 +375,6 @@ function AiAssistantPage() {
       setUserId(session?.user?.id ?? undefined);
     });
     return () => subscription.unsubscribe();
-  }, []);
-
-  // weekly context
-  useEffect(() => {
-    getWeeklySummaryAction()
-      .then((s) => setSummary(s as Record<string, unknown>))
-      .catch(() => {});
   }, []);
 
   // auto-scroll
@@ -389,8 +394,8 @@ function AiAssistantPage() {
       return;
     }
     setInput('');
-    send.mutate({ text, weeklySummary: summary });
-  }, [input, isStreaming, activeConvId, hasAI, send, summary]);
+    send.mutate({ text });
+  }, [input, isStreaming, activeConvId, hasAI, send]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
@@ -438,13 +443,13 @@ function AiAssistantPage() {
           <div className="ml-auto">
             <span className={cn(
               'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-note font-medium',
-              summary ? 'bg-emerald-500/10 text-emerald-400' : 'bg-slate-100 text-[var(--color-muted)]',
+              'bg-emerald-500/10 text-emerald-400',
             )}>
               <span className={cn(
                 'h-1.5 w-1.5 rounded-full',
-                summary ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600',
+                'bg-emerald-400 animate-pulse',
               )} />
-              {summary ? t({ fr: 'Données chargées', ht: 'Done chaje' }) : t({ fr: 'Chargement…', ht: 'Chajman…' })}
+              {t({ fr: 'Calculs sécurisés', ht: 'Kalkil sekirize' })}
             </span>
           </div>
         </div>
@@ -523,6 +528,7 @@ function AiAssistantPage() {
                   role={msg.role}
                   content={msg.content}
                   streaming={msg.streaming}
+                  meta={msg.meta}
                 />
               ))
             )}
@@ -568,7 +574,7 @@ function AiAssistantPage() {
             )}
           </div>
           <p className="mt-1.5 px-1 text-note text-[var(--color-muted)]">
-            PilotAI peut faire des erreurs. Vérifiez toujours les informations importantes.
+            PilotAI calcule les indicateurs sur le serveur avec la période demandée. Vérifiez les données sensibles avant toute décision.
           </p>
         </div>
       </div>

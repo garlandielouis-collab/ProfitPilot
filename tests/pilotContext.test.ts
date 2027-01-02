@@ -22,6 +22,7 @@ import {
   isPilotSurface,
   pilotRouteFor,
 } from '../lib/pilotContext';
+import { classifyPilotIntents } from '../lib/ai/pilotIntelligence';
 
 describe('pilotRouteFor — le copilote sait où il est', () => {
   test('un écran connu donne sa propre capsule', () => {
@@ -101,6 +102,24 @@ describe('les capsules tiennent leurs promesses', () => {
   test('chaque clé est unique — c’est elle qui mémorise le « déjà montré »', () => {
     const keys = routes.map((p) => pilotRouteFor(p).key);
     assert.equal(new Set(keys).size, keys.length);
+  });
+
+  test('chaque question suggérée déclenche au moins un indicateur calculé', () => {
+    // Une suggestion qui ne correspond à aucune intention enverrait le
+    // marchand vers une réponse sans données. On l'interdit pour toutes les
+    // routes et pour le repli (la route expirée n'a pas de question).
+    const allPrompts = [
+      ...routes.flatMap((path) => pilotRouteFor(path).prompts),
+      ...DEFAULT_PILOT_ROUTE.prompts,
+    ];
+    assert.ok(allPrompts.length >= routes.length * 2);
+    for (const prompt of allPrompts) {
+      const intents = classifyPilotIntents(prompt);
+      assert.ok(
+        intents.length > 0,
+        `La suggestion « ${prompt} » ne déclenche aucun indicateur PilotAI`,
+      );
+    }
   });
 
   test('l’essai terminé passe avant l’écran, et mène aux abonnements', () => {

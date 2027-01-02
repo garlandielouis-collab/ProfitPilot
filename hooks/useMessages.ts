@@ -4,13 +4,16 @@ import { useCallback, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { QK } from '../lib/queryKeys';
-import { listMessages, saveMessage, type Message } from '../app/actions/conversations';
+import { listMessages, type Message } from '../app/actions/conversations';
+import { normalizePilotMeta, type PilotMessageMeta } from '../lib/pilotMessage';
 
 export type UIMessage = {
   id:        string;
   role:      'user' | 'assistant';
   content:   string;
   streaming?: boolean;
+  /** Période/devise/indicateurs calculés, uniquement pour les réponses passées. */
+  meta?:     PilotMessageMeta;
 };
 
 export function useMessages(conversationId: string | null) {
@@ -27,7 +30,12 @@ export function useMessages(conversationId: string | null) {
       data
         .filter((m): m is Message & { role: 'user' | 'assistant' } =>
           m.role === 'user' || m.role === 'assistant')
-        .map((m) => ({ id: m.id, role: m.role, content: m.content })),
+        .map((m) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          meta: normalizePilotMeta(m.metadata),
+        })),
   });
 
   const addOptimistic = useCallback(
@@ -48,7 +56,7 @@ export function useMessages(conversationId: string | null) {
   );
 
   const send = useMutation({
-    mutationFn: async ({ text, weeklySummary }: { text: string; weeklySummary?: Record<string, unknown> | null }) => {
+    mutationFn: async ({ text }: { text: string }) => {
       if (!conversationId) throw new Error('Aucune conversation sélectionnée');
 
       abortRef.current?.abort();
@@ -61,7 +69,7 @@ export function useMessages(conversationId: string | null) {
       const res = await fetch('/api/ai/chat', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ userMessage: text, conversationId, weeklySummary: weeklySummary ?? null, stream: true }),
+        body:    JSON.stringify({ userMessage: text, conversationId, stream: true }),
         signal:  ctrl.signal,
       });
 
@@ -70,7 +78,7 @@ export function useMessages(conversationId: string | null) {
         // pour le marchand : elle dit comment continuer, « Erreur de connexion » non.
         // Les autres statuts restent techniques et gardent le message générique.
         const payload = await res.json().catch(() => null) as { error?: string } | null;
-        if ((res.status === 403 || res.status === 429) && payload?.error) {
+        if (payload?.error && [400, 403, 404, 429, 502, 503].includes(res.status)) {
           const refusal = new Error(payload.error);
           refusal.name = 'PilotAIRefusal';
           throw refusal;
@@ -95,24 +103,25 @@ export function useMessages(conversationId: string | null) {
           if (!line.startsWith('data: ')) continue;
           const raw = line.slice(6);
           if (raw === '[DONE]') break;
+          let parsed: { delta?: string; error?: string } | null = null;
           try {
-            const parsed = JSON.parse(raw) as { delta?: string };
-            fullContent += parsed.delta ?? '';
-            patchLast({ content: fullContent });
-          } catch { /* skip */ }
+            parsed = JSON.parse(raw);
+          } catch {
+            continue;
+          }
+          if (!parsed) continue;
+          if (parsed.error) {
+            const error = new Error(parsed.error);
+            error.name = 'PilotAIRefusal';
+            throw error;
+          }
+          fullContent += parsed.delta ?? '';
+          patchLast({ content: fullContent });
         }
         if (done) break;
       }
 
       patchLast({ streaming: false });
-
-      await Promise.all([
-        saveMessage(conversationId, 'user',      text),
-        // Le modèle réellement appelé par `app/api/ai/chat/route.ts`, écrit en
-        // dur là-bas et non exporté : à changer en même temps que lui.
-        saveMessage(conversationId, 'assistant', fullContent, { model: 'claude-sonnet-4-6' }),
-      ]);
-
       qc.invalidateQueries({ queryKey: key });
       return fullContent;
     },

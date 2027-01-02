@@ -1,140 +1,108 @@
 'use server';
 
-import { revalidatePath }    from 'next/cache';
-import { getSupabaseServer } from '../../lib/supabaseServerClient';
-
-// â”€â”€ Auth helper â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-async function getAuthContext() {
-  const supabase = await getSupabaseServer();
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) throw new Error('Non authentifié');
-  return { user, supabase };
-}
-
-// â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+import { revalidatePath } from 'next/cache';
+import { getBusinessContext } from '../../lib/serverAuth';
 
 export type Conversation = {
-  id:         string;
-  title:      string | null;
+  id: string;
+  title: string | null;
   created_at: string;
   updated_at: string;
 };
 
 export type Message = {
-  id:              string;
+  id: string;
   conversation_id: string;
-  role:            'user' | 'assistant' | 'system';
-  content:         string;
-  tokens_used:     number | null;
-  model:           string | null;
-  created_at:      string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  tokens_used: number | null;
+  model: string | null;
+  metadata: unknown;
+  created_at: string;
 };
 
-// â”€â”€ Conversations CRUD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+async function conversationOwnedByActiveBusiness(conversationId: string) {
+  const { userId, businessId, supabase, can } = await getBusinessContext();
+  if (!can('ai:use')) throw new Error('Action non autorisée.');
+  const { data, error } = await supabase
+    .from('ai_conversations')
+    .select('id')
+    .eq('id', conversationId)
+    .eq('user_id', userId)
+    .eq('business_id', businessId)
+    .is('deleted_at', null)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Conversation introuvable.');
+  return { userId, businessId, supabase };
+}
 
 export async function listConversations(): Promise<Conversation[]> {
-  const { user, supabase } = await getAuthContext();
-
+  const { userId, businessId, supabase, can } = await getBusinessContext();
+  if (!can('ai:use')) throw new Error('Action non autorisée.');
   const { data, error } = await supabase
     .from('ai_conversations')
     .select('id, title, created_at, updated_at')
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
+    .eq('business_id', businessId)
     .is('deleted_at', null)
     .order('updated_at', { ascending: false })
     .limit(50);
-
   if (error) throw new Error(error.message);
   return (data ?? []) as Conversation[];
 }
 
 export async function createConversation(title = 'Nouvelle analyse'): Promise<Conversation> {
-  try {
-    const supabase = await getSupabaseServer();
-    const { data: { user }, error: authErr } = await supabase.auth.getUser();
+  const { userId, businessId, can, supabase } = await getBusinessContext();
+  if (!can('ai:use')) throw new Error('Action non autorisée.');
+  const cleanTitle = title.trim().slice(0, 120) || 'Nouvelle analyse';
+  const { data, error } = await supabase
+    .from('ai_conversations')
+    .insert({ user_id: userId, business_id: businessId, title: cleanTitle })
+    .select('id, title, created_at, updated_at')
+    .single();
+  if (error) throw new Error(error.message);
 
-    if (authErr || !user) throw new Error('Non authentifié');
-
-    const { data, error } = await supabase
-      .from('ai_conversations')
-      .insert({ user_id: user.id, title })
-      .select('id, title, created_at, updated_at')
-      .single();
-
-    if (error) throw new Error(error.message);
-
-    revalidatePath('/ai-assistant');
-    return data as Conversation;
-  } catch (e: any) {
-    console.error('[createConversation] ERROR:', e.message, e.stack);
-    if (e.code === '42501' || e.message?.includes('permission denied') || e.message?.includes('violates row-level security')) {
-      throw new Error(`RLS: ${e.message}`);
-    }
-    throw e;
-  }
+  revalidatePath('/ai-assistant');
+  return data as Conversation;
 }
 
 export async function renameConversation(id: string, title: string): Promise<void> {
-  const { user, supabase } = await getAuthContext();
+  const { userId, businessId, supabase, can } = await getBusinessContext();
+  if (!can('ai:use')) throw new Error('Action non autorisée.');
+  const cleanTitle = title.trim().slice(0, 120);
+  if (!cleanTitle) throw new Error('Le titre est obligatoire.');
   const { error } = await supabase
     .from('ai_conversations')
-    .update({ title, updated_at: new Date().toISOString() })
+    .update({ title: cleanTitle, updated_at: new Date().toISOString() })
     .eq('id', id)
-    .eq('user_id', user.id);
+    .eq('user_id', userId)
+    .eq('business_id', businessId);
   if (error) throw new Error(error.message);
   revalidatePath('/ai-assistant');
 }
 
 export async function deleteConversation(id: string): Promise<void> {
-  const { user, supabase } = await getAuthContext();
+  const { userId, businessId, supabase, can } = await getBusinessContext();
+  if (!can('ai:use')) throw new Error('Action non autorisée.');
   const { error } = await supabase
     .from('ai_conversations')
     .update({ deleted_at: new Date().toISOString() })
     .eq('id', id)
-    .eq('user_id', user.id);
+    .eq('user_id', userId)
+    .eq('business_id', businessId);
   if (error) throw new Error(error.message);
   revalidatePath('/ai-assistant');
 }
 
-// â”€â”€ Messages â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
 export async function listMessages(conversationId: string): Promise<Message[]> {
-  const { supabase } = await getAuthContext();
+  const { supabase } = await conversationOwnedByActiveBusiness(conversationId);
   const { data, error } = await supabase
     .from('ai_messages')
-    .select('id, conversation_id, role, content, tokens_used, model, created_at')
+    .select('id, conversation_id, role, content, tokens_used, model, metadata, created_at')
     .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true });
+    .order('created_at', { ascending: false })
+    .limit(200);
   if (error) throw new Error(error.message);
-  return (data ?? []) as Message[];
+  return ((data ?? []) as Message[]).reverse();
 }
-
-export async function saveMessage(
-  conversationId: string,
-  role:           'user' | 'assistant',
-  content:        string,
-  meta?:          { tokens_used?: number; model?: string },
-): Promise<Message> {
-  const { supabase } = await getAuthContext();
-
-  await supabase
-    .from('ai_conversations')
-    .update({ updated_at: new Date().toISOString() })
-    .eq('id', conversationId);
-
-  const { data, error } = await supabase
-    .from('ai_messages')
-    .insert({
-      conversation_id: conversationId,
-      role,
-      content,
-      tokens_used: meta?.tokens_used ?? null,
-      model:       meta?.model       ?? null,
-    })
-    .select('id, conversation_id, role, content, tokens_used, model, created_at')
-    .single();
-
-  if (error) throw new Error(error.message);
-  return data as Message;
-}
-
