@@ -19,7 +19,7 @@ export function FeaturedCard({ children, className, gradient = 'heroDark' }: Fea
   return (
     <div
       className={cn(
-        'relative rounded-panel p-6 text-white overflow-hidden shadow-featured-dark',
+        'relative rounded-panel p-6 text-white overflow-hidden shadow-featured-dark bg-hero-dark',
         gradients[gradient],
         className,
       )}

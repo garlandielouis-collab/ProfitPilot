@@ -223,6 +223,10 @@ const config: Config = {
       inner:   'inset 0 1px 2px rgba(15,23,42,0.06)',
       nav:     '0 -1px 0 0 rgba(226,232,240,1)',
     },
+    backgroundImage: {
+      'hero-dark': 'radial-gradient(1000px 700px at 4% 0%, #0B2340, transparent 62%), radial-gradient(900px 760px at 100% 100%, #113937, transparent 60%), linear-gradient(135deg, #0B2340 0%, #113937 50%, #1E6B45 100%)',
+      'hero-light': 'radial-gradient(1000px 700px at 4% 0%, #E3F6EA, transparent 62%), radial-gradient(900px 760px at 100% 100%, #D1F0E4, transparent 60%), linear-gradient(135deg, #E3F6EA 0%, #D1F0E4 50%, #B4E4C7 100%)',
+    },
   },
   plugins: [],
 };

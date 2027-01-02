@@ -18,7 +18,7 @@ export function FilterPill({ value, label, active, onClick }: FilterPillProps) {
         'rounded-pill px-3 py-1.5 text-note',
         active
           ? 'bg-primary text-white shadow-card'
-          : 'bg-white border border-border text-text2 hover:text-text hover:bg-surface',
+          : 'bg-surface border border-border text-text2 hover:text-text hover:bg-surface2',
       )}
     >
       {label}

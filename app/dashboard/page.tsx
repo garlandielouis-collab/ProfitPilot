@@ -48,7 +48,7 @@ function DashboardInner() {
   if (showWelcome) {
     return (
       <div className="min-h-screen bg-transparent flex items-center justify-center px-4">
-        <div className="max-w-2xl bg-white rounded-panel shadow-pop p-6 dark:bg-dark-surface">
+        <div className="max-w-2xl bg-white rounded-panel shadow-pop p-6 dark:bg-surface2ark-surface">
           <h1 className="text-screen font-semibold text-primary mb-4">Bienvenue, {company?.name ?? 'Marie'}</h1>
           <p className="text-body text-text2 mb-6">
             Votre tableau de bord est prêt. Commencez par enregistrer votre première vente.
@@ -100,7 +100,7 @@ function DashboardInner() {
                   </div>
                 </div>
                 <div className="mt-3 h-1">
-                  <div className="h-full bg-[#EDF1F4] rounded-full">
+                  <div className="h-full bg-surface2 rounded-full">
                     <div className="h-full bg-accent rounded-full" style={{ width: '65%' }} />
                   </div>
                 </div>
@@ -183,7 +183,7 @@ function DashboardInner() {
                       <div className="text-card font-semibold text-[12px]">{p.name}</div>
                       <div className="text-[11px] text-muted">{p.sales} ventes · {p.share} %</div>
                     </div>
-                    <div className="w-24 h-1.5 bg-[#EDF1F4] rounded-full">
+                    <div className="w-24 h-1.5 bg-surface2 rounded-full">
                       <div className={`h-full bg-accent rounded-full`} style={{ width: `${p.share * 2.5}%` }} />
                     </div>
                     <div className="text-card font-semibold text-[12px]">{p.margin} %</div>
@@ -256,7 +256,7 @@ function DashboardInner() {
               <input
                 type="text"
                 placeholder="Rechercher ou scanner"
-                className="w-full px-4 py-3 rounded-card bg-surface border border-border text-text dark:bg-dark-surface dark:text-dark-text focus:ring-2 focus:ring-accent"
+                className="w-full px-4 py-3 rounded-card bg-surface border border-border text-text dark:bg-surface2ark-surface dark:text-dark-text focus:ring-2 focus:ring-accent"
               />
             </div>
             <FeaturedCard className="mb-4">
@@ -425,5 +425,7 @@ function DashboardInner() {
     </div>
   );
 }
+
+
 
 

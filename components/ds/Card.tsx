@@ -19,7 +19,7 @@ export function Card({ children, className, padding = 'md', asChild = false }: C
   return (
     <div
       className={cn(
-        'relative rounded-card bg-white border border-border shadow-card',
+        'relative rounded-card bg-surface border border-border shadow-card',
         paddingMap[padding],
         className,
       )}

@@ -36,9 +36,9 @@ export function Card({
         // douce plus une bordure claire créent une ligne floue ». La carte de
         // ProfitPilot porte des chiffres sur des écrans denses — le cours pose
         // le style plat à bordures pour ce cas. L'ombre reste au flottant.
-        'rounded-surface border border-white/80 bg-white shadow-card',
+        'relative rounded-card bg-surface border border-border shadow-card',
         'dark:border-dark-border dark:bg-dark-surface',
-        interactive && 'pressable cursor-pointer hover:border-slate-300 dark:hover:border-slate-600',
+        interactive && 'pressable cursor-pointer hover:border-surface2 dark:hover:bg-surface2',
         className,
       )}
     >

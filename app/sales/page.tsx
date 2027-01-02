@@ -52,12 +52,12 @@ function SalesInner() {
           <input
             type="text"
             placeholder="Rechercher ou scanner"
-            className="w-full px-4 py-3 rounded-card bg-surface border border-border text-text dark:bg-dark-surface dark:text-dark-text focus:ring-2 focus:ring-accent"
+            className="w-full px-4 py-3 rounded-card bg-surface border border-border text-text dark:bg-surface2ark-surface dark:text-dark-text focus:ring-2 focus:ring-accent"
           />
         </div>
         <div className="grid grid-cols-3 gap-3 mb-4">
           {['KA-001', 'KA-002', 'KA-003', 'KA-004', 'KA-005', 'KA-006', 'KA-007', 'KA-008', 'KA-009'].map((p) => (
-            <button key={p} className="aspect-square rounded-card bg-surface border border-border p-3 flex flex-col items-center gap-2 text-text dark:bg-dark-surface dark:text-dark-text hover:bg-surface2">
+            <button key={p} className="aspect-square rounded-card bg-surface border border-border p-3 flex flex-col items-center gap-2 text-text dark:bg-surface2ark-surface dark:text-dark-text hover:bg-surface2">
               <div className="w-10 h-10 bg-surface2 rounded-sm flex items-center justify-center text-muted">📦</div>
               <div className="text-[11px] font-semibold text-center">{p}</div>
               <div className="text-[11px] text-muted">250 HTG</div>
@@ -108,7 +108,7 @@ function SalesInner() {
             <input
               type="text"
               placeholder="Rechercher ou scanner un produit"
-              className="w-full px-3 py-2 rounded-card bg-surface border border-border text-text dark:bg-dark-surface dark:text-dark-text focus:ring-2 focus:ring-accent"
+              className="w-full px-3 py-2 rounded-card bg-surface border border-border text-text dark:bg-surface2ark-surface dark:text-dark-text focus:ring-2 focus:ring-accent"
             />
             <Button variant="outline" size="sm" icon={<svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 21l-6-6m6-6l-6 6"/></svg>}>
           <span className="sr-only">Rechercher</span>
@@ -116,7 +116,7 @@ function SalesInner() {
           </div>
           <div className="grid grid-cols-4 gap-2 mb-4">
             {todaySales.slice(0, 8).map((s) => (
-              <button key={s.time} className="aspect-square rounded-card bg-surface border border-border p-2 flex flex-col items-center gap-1 text-text dark:bg-dark-surface dark:text-dark-text hover:bg-surface2">
+              <button key={s.time} className="aspect-square rounded-card bg-surface border border-border p-2 flex flex-col items-center gap-1 text-text dark:bg-surface2ark-surface dark:text-dark-text hover:bg-surface2">
                 <div className="w-8 h-8 bg-surface2 rounded-sm flex items-center justify-center text-muted">📦</div>
                 <div className="text-[10px] font-semibold text-center">{s.time}</div>
                 <div className="text-[10px] text-muted">{s.method}</div>
@@ -202,5 +202,6 @@ function SalesInner() {
     </div>
   );
 }
+
 
 
